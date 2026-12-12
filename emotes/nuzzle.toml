@@ -8,7 +8,7 @@
 # clock (machines/pet.toml's header does that arithmetic: seventy wall
 # arrivals an hour, eight naps); a stroke is rationed by the person doing the
 # stroking. The daemon still holds a leash on it —
-# sim_server.PET_TOUCH_ACK_COOLDOWN_S is 2.5 s — so a long slow pet is one
+# sim.server.PET_TOUCH_ACK_COOLDOWN_S is 2.5 s — so a long slow pet is one
 # coo, not twenty.
 #
 # head_roll stays inside 0.12: the joint was trained to ±0.31 (head_tilt.toml

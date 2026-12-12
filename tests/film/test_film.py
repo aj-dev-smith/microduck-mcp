@@ -405,13 +405,13 @@ class Wiring(unittest.TestCase):
         import io
         import sys as _sys
 
-        from microduck_mcp import client
+        from microduck_mcp import cli
         argv, stderr = _sys.argv, io.StringIO()
         _sys.argv = ["duck", "film", "--select", "no-such-policy"]
         try:
             with contextlib.redirect_stderr(stderr):
                 with self.assertRaises(SystemExit) as caught:
-                    client.main()
+                    cli.main()
         finally:
             _sys.argv = argv
         self.assertEqual(caught.exception.code, 2)

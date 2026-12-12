@@ -23,7 +23,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
-from .client import request
+from .sim.client import request
 
 mcp = MCPServer("microduck")
 
@@ -174,7 +174,7 @@ def _call(req: dict, retries_note: str = "",
     except (ConnectionRefusedError, FileNotFoundError, TimeoutError) as e:
         raise ToolError(
             f"Simulator not reachable ({e.__class__.__name__}). Start it with "
-            "`duck-sim` (or `uv run mjpython -m microduck_mcp.sim_server --viewer` "
+            "`duck-sim` (or `uv run mjpython -m microduck_mcp.sim.server --viewer` "
             "for the watchable version) and retry.") from e
     if not resp.get("ok"):
         raise ToolError(resp.get("error", "sim rejected the command") + retries_note)

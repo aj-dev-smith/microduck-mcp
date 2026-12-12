@@ -19,7 +19,7 @@ import tempfile
 import time
 import unittest
 
-from microduck_mcp.client import request
+from microduck_mcp.sim.client import request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOCK = os.path.join(os.environ.get("TMPDIR", "/tmp"), "livetest-wake.sock")

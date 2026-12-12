@@ -46,7 +46,7 @@ EASES = ("smooth", "linear", "hold")
 
 _KEY_FIELDS = frozenset(("t", "ease")) | frozenset(CHANNELS)
 
-# The control rate, spelled out rather than imported from sim_server: an emote
+# The control rate, spelled out rather than imported from sim.server: an emote
 # file must be validatable anywhere — a test, an editor hook, a laptop with no
 # MuJoCo on it — and this module's imports stay light enough for that.
 RENDER_HZ = 50

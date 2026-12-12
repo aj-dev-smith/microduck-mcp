@@ -906,7 +906,7 @@ def build(AppKit, Foundation, objc, smap, feed, args):
             and it is deliberately the cheapest channel in the app: five posts
             a second while the pointer moves, one a second while it sits
             still, and nothing at all while the screen is asleep. The daemon
-            spends no render on it (`sim_server._handle_pet_sense`), so the
+            spends no render on it (`sim.server._handle_pet_sense`), so the
             entire cost is one queued 50 Hz tick.
 
             The heartbeat is not padding. A cursor sample goes stale in two

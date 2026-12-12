@@ -12,7 +12,7 @@ requests; the 50 Hz loop drains the queue between control ticks and replies.
 Run headless (plain python) or with the interactive viewer (macOS: mjpython):
 
     duck-sim --rl-repo ../microduck_rl --policies ../microduck/policies
-    uv run mjpython -m microduck_mcp.sim_server --viewer ...
+    uv run mjpython -m microduck_mcp.sim.server --viewer ...
 """
 
 import argparse
@@ -36,9 +36,9 @@ from collections import deque
 import mujoco
 import numpy as np
 
-from .behavior.emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
-from .behavior.machine import Machine, MachineError
-from .paths import CHECKOUT_ROOT, PACKAGE_DIR
+from ..behavior.emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
+from ..behavior.machine import Machine, MachineError
+from ..paths import CHECKOUT_ROOT, PACKAGE_DIR
 
 # Nm/A for the Dynamixel XL330 (BAM m6 model). Used for the firmware
 # current-limit -> torque clamp when the `bam` package is not installed.
@@ -884,7 +884,7 @@ class DuckSim:
         # Did a caller pin `wall_margin_m`? Until one does, the margin tracks
         # the window size; once one has, a later config that does not mention
         # it must LEAVE IT ALONE. `duck pet config` with no flags is documented
-        # as a read (client.py), and silently walking the walls back to half a
+        # as a read (cli.py), and silently walking the walls back to half a
         # window would put them inside the arc pet.toml turns around in.
         self._pet_wall_pinned = False
         # Segmentation gives an exact duck mask; if this host cannot do a
@@ -1197,7 +1197,7 @@ class DuckSim:
         """
         if self._say_owns_mouth():
             return f"{tag} skipped: the duck is already talking"
-        from .voice import voice
+        from ..voice import voice
         try:
             path = voice.bank_wav_path(self.voice_bank, tag)
         except voice.VoiceError as e:
@@ -2176,7 +2176,7 @@ class DuckSim:
 
         A call that names no key at all is a READ: it answers with the config
         and touches nothing. `duck pet config` with no flags is exactly that
-        call (client.py sends only the keys it was given), and a "read" that
+        call (cli.py sends only the keys it was given), and a "read" that
         moved the walls and ran an mj_forward would be a trap.
         """
         if not self.pet_scene:
@@ -3432,7 +3432,7 @@ def main():
         print(f"note: no emote directory at {sim.emotes.dir} — the duck has "
               f"no body language this session (--emotes DIR)")
     if not args.no_voice:
-        from .voice import voice
+        from ..voice import voice
         sim.voice = voice.SayPlayer.available(bank_dir=args.voice_bank)
     stop = threading.Event()
     server = serve_socket(sim, args.socket, stop)

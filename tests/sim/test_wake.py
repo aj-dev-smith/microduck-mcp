@@ -10,7 +10,7 @@ import types
 import unittest
 from collections import deque
 
-from microduck_mcp.sim_server import DuckSim
+from microduck_mcp.sim.server import DuckSim
 
 
 def bare_sim(armed=True, machine=True):

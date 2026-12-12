@@ -104,7 +104,7 @@ def digest(t, node=None, upright=True, sitting=False, **extra):
     the reflex.
 
     The `cursor.*` / `touch.*` / `carried` block is the server's half
-    (sim_server._machine_digest), and its defaults are the ones a daemon with
+    (sim.server._machine_digest), and its defaults are the ones a daemon with
     no overlay attached reports: no pointer, never petted, not held. Spelled
     out rather than left missing, because "the key is absent" and "the hand is
     not there" are the same answer only by accident — a null compares False
@@ -649,7 +649,7 @@ class PetNoticesTheHuman(unittest.TestCase):
     The whole loop is ordinary `stroll` legs told a compass heading — "walk
     toward the hand" IS a heading — so what is tested here is the graph, not a
     controller. What a *hand* is, and how a stroke is told from a shove, lives
-    on the app's side of the socket (tests/test_pet_app.py).
+    on the app's side of the socket (tests/pet/test_pet_app.py).
     """
 
     def setUp(self):
@@ -857,7 +857,7 @@ class PetIsPetted(unittest.TestCase):
         self.assertIsNotNone(run_until(self.m, sim, "settle", t0=t, limit_s=4))
 
     def test_one_stroke_is_one_visit_to_petted_and_not_a_flap(self):
-        # `touch.petted` is `age_s < PET_TOUCH_RECENT_S` (sim_server: 3.0 s)
+        # `touch.petted` is `age_s < PET_TOUCH_RECENT_S` (sim/server.py: 3.0 s)
         # and the global petting transition excludes only `petted` itself — so
         # an exit at 2.5 s handed the body back while the reflex was still
         # armed and the global fired again at once. Measured on the real

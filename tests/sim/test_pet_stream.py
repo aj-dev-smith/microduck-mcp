@@ -24,7 +24,7 @@ from collections import deque
 
 import numpy as np
 
-from microduck_mcp.sim_server import (DUCK_HEIGHT_M, LOCAL_SCENES,
+from microduck_mcp.sim.server import (DUCK_HEIGHT_M, LOCAL_SCENES,
                                       PET_CARRY_EQ, PET_CARRY_MIN_Z_M,
                                       PET_CARRY_TIMEOUT_S, PET_FRAME_PX,
                                       PET_HAND_BODY, PET_INHABITED_S,
@@ -35,7 +35,7 @@ from microduck_mcp.sim_server import (DUCK_HEIGHT_M, LOCAL_SCENES,
                                       PET_SOLID_SINK, PET_WALL_GEOMS, DuckSim,
                                       local_scene_xml, local_scenes_dir)
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RL_REPO = os.environ.get("MICRODUCK_RL_REPO",
                          os.path.join(REPO, os.pardir, "microduck_rl"))
 
@@ -49,7 +49,7 @@ def _desktop_model():
     except (FileNotFoundError, KeyError):
         return None, None
     import mujoco
-    from microduck_mcp.sim_server import load_model_with_mouth
+    from microduck_mcp.sim.server import load_model_with_mouth
     model, _ = load_model_with_mouth(path, xml_text)
     return model, mujoco.MjData(model)
 
@@ -446,7 +446,7 @@ class BallInTheScene(unittest.TestCase):
         # covers, so a ball of another size reads at a proportionally wrong
         # distance and the approach stops short of a pocket it thinks it is in.
         import mujoco
-        from microduck_mcp.sim_server import BALL_RADIUS_M
+        from microduck_mcp.sim.server import BALL_RADIUS_M
         gid = mujoco.mj_name2id(_MODEL, mujoco.mjtObj.mjOBJ_GEOM, "ball_geom")
         self.assertGreaterEqual(gid, 0, "no ball_geom in the desktop scene")
         self.assertAlmostEqual(float(_MODEL.geom_size[gid][0]), BALL_RADIUS_M)
@@ -557,7 +557,7 @@ class BallInTheScene(unittest.TestCase):
         # name standing in for a fact. It is the fact now — and it has to be,
         # or `boot` would be a node with no policy behind it.
         import mujoco
-        from microduck_mcp.sim_server import PET_BALL_JOINT, kick_policies_apply
+        from microduck_mcp.sim.server import PET_BALL_JOINT, kick_policies_apply
         self.assertGreaterEqual(
             mujoco.mj_name2id(_MODEL, mujoco.mjtObj.mjOBJ_JOINT,
                               PET_BALL_JOINT), 0)
@@ -598,7 +598,7 @@ class BallInTheScene(unittest.TestCase):
         # for the rest of the session and unreachable (the head camera cannot
         # see the wall, so `ball_seen` keeps inviting a chase into it).
         import mujoco
-        from microduck_mcp.sim_server import PET_BALL_WALL_PAD_M
+        from microduck_mcp.sim.server import PET_BALL_WALL_PAD_M
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
         self.assertAlmostEqual(float(sim.data.qpos[21]), 0.75, places=6)
@@ -668,18 +668,18 @@ class KickPolicyGate(unittest.TestCase):
     """
 
     def test_a_scene_with_a_ball_gets_the_kick_policies(self):
-        from microduck_mcp.sim_server import kick_policies_apply
+        from microduck_mcp.sim.server import kick_policies_apply
         self.assertTrue(kick_policies_apply("desktop", True))
         self.assertTrue(kick_policies_apply("ball", True))
 
     def test_a_scene_with_no_ball_does_not(self):
-        from microduck_mcp.sim_server import kick_policies_apply
+        from microduck_mcp.sim.server import kick_policies_apply
         self.assertFalse(kick_policies_apply("desktop", False))
 
     def test_plain_never_does_however_the_model_answers(self):
         # `plain` is the scene people start for a walk test; not paying for
         # two ONNX loads is the whole reason it exists.
-        from microduck_mcp.sim_server import kick_policies_apply
+        from microduck_mcp.sim.server import kick_policies_apply
         self.assertFalse(kick_policies_apply("plain", True))
         self.assertFalse(kick_policies_apply("plain", False))
 
@@ -694,7 +694,7 @@ def _carry_steps(sim, n):
     is the pose the human asked for this tick.
     """
     import mujoco
-    from microduck_mcp.sim_server import DECIMATION, TIMESTEP
+    from microduck_mcp.sim.server import DECIMATION, TIMESTEP
     for _ in range(n):
         sim.pet_carry_tick()
         for _ in range(DECIMATION):
@@ -892,7 +892,7 @@ class Carry(unittest.TestCase):
         before = self.hand().copy()
         _carry_steps(self.sim, 1)
         moved = float(np.linalg.norm(self.hand() - before))
-        from microduck_mcp.sim_server import DECIMATION, TIMESTEP
+        from microduck_mcp.sim.server import DECIMATION, TIMESTEP
         cap = self.sim.pet["carry_hand_speed_mps"] * DECIMATION * TIMESTEP
         self.assertLessEqual(moved, cap + 1e-9)
 
@@ -986,7 +986,7 @@ class Carry(unittest.TestCase):
                                "elevation_deg": None, "est_forward_m": None,
                                "est_left_m": None, "speed_mps": None}
         self.sim._ball_seen_t = 0.0
-        from microduck_mcp.sim_server import GOAL_NOT_SEEN
+        from microduck_mcp.sim.server import GOAL_NOT_SEEN
         self.sim._goal_seen = dict(GOAL_NOT_SEEN)
         self.sim._goal_seen_t = 0.0
         self.sim._goal_fix = None
@@ -1128,7 +1128,7 @@ class Walls(unittest.TestCase):
         # daemon's own default — half a window — puts the walls inside the arc
         # machines/pet.toml turns around in. A later partial config (the
         # screen changed; `duck pet config` with one flag; `duck pet config`
-        # with none, which client.py documents as a read) must not walk them
+        # with none, which cli.py documents as a read) must not walk them
         # back in.
         first = self.sim._handle_pet_config({"screen_width_px": 3456,
                                              "px_per_meter": 1312,
@@ -1440,7 +1440,7 @@ class Push(unittest.TestCase):
         # Mirrors webui._pet_push, which is the only place the gesture is
         # turned into physics: +dx is screen-right (world +x), +dy is screen
         # DOWN (world -z).
-        from microduck_mcp.webui import PET_DRAG_GAIN, PET_PUSH_MAX
+        from microduck_mcp.sim.webui import PET_DRAG_GAIN, PET_PUSH_MAX
         ppm = PET_PX_PER_METER
         for dx_px, dy_px in ((120, -60), (-90, 0), (0, 40)):
             vx = max(-PET_PUSH_MAX, min(PET_PUSH_MAX, dx_px / ppm * PET_DRAG_GAIN))
@@ -1677,7 +1677,7 @@ class Human(unittest.TestCase):
         self.assertTrue(sim._pet_touch_state()["petted"])
 
     def test_the_cooldown_ends_and_the_duck_answers_again(self):
-        from microduck_mcp.sim_server import PET_TOUCH_ACK_COOLDOWN_S
+        from microduck_mcp.sim.server import PET_TOUCH_ACK_COOLDOWN_S
         sim = self.sim()
         sim.handle({"cmd": "pet_touch"})
         sim.sim_time = PET_TOUCH_ACK_COOLDOWN_S + 0.1
@@ -1840,7 +1840,7 @@ class WebRoutes(unittest.TestCase):
     """`webui.start_web`'s /pet/* surface, over a real socket."""
 
     def serve(self, pet_scene=True, has_ball=True):
-        from microduck_mcp import webui
+        from microduck_mcp.sim import webui
         sim = _StubSim(pet_scene=pet_scene, has_ball=has_ball)
         server = webui.start_web(sim, 0)
         self.addCleanup(server.shutdown)
@@ -1883,7 +1883,7 @@ class WebRoutes(unittest.TestCase):
         # +dx is screen right (world +x); +dy is screen DOWN (world -z).
         sim, port = self.serve()
         c = self.conn(port)
-        from microduck_mcp.webui import PET_DRAG_GAIN
+        from microduck_mcp.sim.webui import PET_DRAG_GAIN
         status, body = self.post(c, "/pet/push", {"dx_m": -0.2, "dy_m": -0.05})
         self.assertEqual(status, 200, body)
         self.assertAlmostEqual(sim.pushed["magnitude"], 0.2 * PET_DRAG_GAIN)
@@ -1908,7 +1908,7 @@ class WebRoutes(unittest.TestCase):
         status, _ = self.post(c, "/pet/push", {"dx_px": 200.0, "dy_px": 0.0})
         self.assertEqual(status, 200)
         self.assertIn("pet_state", sim.submits)
-        from microduck_mcp.webui import PET_DRAG_GAIN, PET_PUSH_MAX
+        from microduck_mcp.sim.webui import PET_DRAG_GAIN, PET_PUSH_MAX
         want = min(PET_PUSH_MAX, 200.0 / PET_PX_PER_METER * PET_DRAG_GAIN)
         self.assertAlmostEqual(sim.pushed["magnitude"], want)
 
@@ -1920,7 +1920,7 @@ class WebRoutes(unittest.TestCase):
         # that is the physics' business.
         sim, port = self.serve()
         c = self.conn(port)
-        from microduck_mcp.webui import PET_DRAG_GAIN
+        from microduck_mcp.sim.webui import PET_DRAG_GAIN
         status, body = self.post(c, "/pet/push",
                                  {"dx_m": 0.075, "dy_m": 0.0, "target": "ball"})
         self.assertEqual(status, 200, body)

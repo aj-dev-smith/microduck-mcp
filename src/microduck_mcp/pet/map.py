@@ -46,7 +46,7 @@ DUCK_DEPTH_M = 0.1227
 DEFAULT_DUCK_PT = 180.0
 DEFAULT_WINDOW_PT = 300.0
 
-# The toy, mirrored from sim_server.BALL_RADIUS_M. Only a fallback: every pose
+# The toy, mirrored from sim.server.BALL_RADIUS_M. Only a fallback: every pose
 # the daemon sends carries `ball.radius_m`, and `POST /pet/config` echoes
 # `ball_radius_m` besides. It is here so the app can size a grab box before
 # the first pose lands, and it is pinned to the daemon by the mirror test in
@@ -73,7 +73,7 @@ BALL_RADIUS_M = 0.035
 # nobody can tell. The duck may not.
 WALL_MARGIN_M = DUCK_DEPTH_M
 
-# Mirrored from sim_server.py (PET_FRAME_MIN_PX / PET_FRAME_MAX_PX /
+# Mirrored from sim.server.py (PET_FRAME_MIN_PX / PET_FRAME_MAX_PX /
 # PET_OFFSCREEN_MAX_PX / PET_FLOOR_PAD_PX). Duplicated on purpose: the app has
 # to know what the daemon will silently clamp *before* it sizes a window around
 # it, and a window that does not match the frame inside it is the one bug you
@@ -88,7 +88,7 @@ DEFAULT_FLOOR_PAD_PX = 26
 
 # What the daemon turns a drag into: metres of gesture × PET_DRAG_GAIN =
 # metres per second of shove, clamped to ±2 (webui.PET_DRAG_GAIN,
-# sim_server.PET_PUSH_MAX). Mirrored only to size the poke; the app sends
+# sim.server.PET_PUSH_MAX). Mirrored only to size the poke; the app sends
 # metres and lets the daemon own the conversion.
 PET_DRAG_GAIN = 6.0
 
@@ -146,7 +146,7 @@ CARRY_HOLD_S = 0.30
 CARRY_STILL_PT = 8.0
 CARRY_TAP_S = 0.80
 # How often the hand's position is restated while the duck hangs off it. Also
-# the heartbeat the daemon's deadman listens for (sim_server's
+# the heartbeat the daemon's deadman listens for (sim/server.py's
 # PET_CARRY_TIMEOUT_S is 1.5 s), so it has to keep firing even when the mouse
 # is perfectly still — silence means the overlay died, and a dead overlay must
 # not leave a duck in mid-air.
@@ -154,13 +154,13 @@ CARRY_HZ = 20.0
 
 # The cursor channel. Five a second while moving, one a second at rest — the
 # duck has to notice a hand that has PARKED next to it, not just one in
-# flight, and a sample that goes stale (sim_server.PET_CURSOR_STALE_S, 2 s)
+# flight, and a sample that goes stale (sim.server.PET_CURSOR_STALE_S, 2 s)
 # would make it lose interest in a pointer that is plainly still there.
 SENSE_HZ = 5.0
 SENSE_MIN_M = 0.02
 SENSE_HEARTBEAT_S = 1.0
 
-# Mirrored from sim_server.PET_LIFT_TRIGGER_M — the trunk height above which
+# Mirrored from sim.server.PET_LIFT_TRIGGER_M — the trunk height above which
 # the daemon's camera starts following the duck upwards, and therefore above
 # which the WINDOW starts climbing the screen (see `ScreenMap.window_origin`).
 # The app never computes it: the daemon reports the lift it actually applied

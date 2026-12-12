@@ -5,7 +5,7 @@ which imports nothing but `math` precisely so this file runs anywhere. The
 Cocoa shell (`pet_app`) is verified the only way a window can be: by putting
 one on the screen and taking a screenshot of it.
 
-The numbers the daemon owns (`sim_server.PET_*`, `webui.PET_DRAG_GAIN`) are
+The numbers the daemon owns (`sim.server.PET_*`, `webui.PET_DRAG_GAIN`) are
 mirrored in `pet_map`; the tests at the bottom pin the mirrors to the originals
 so a change on either side of the socket shows up here rather than as a duck
 drawn thirty pixels above the Dock.
@@ -157,7 +157,7 @@ def test_span_is_the_screen_in_metres():
 # ---------------------------------------------------------------- config
 
 def test_config_payload_is_what_the_daemon_reads():
-    # Exactly the keys sim_server._handle_pet_config accepts, and nothing else:
+    # Exactly the keys sim.server._handle_pet_config accepts, and nothing else:
     # the camera is none of the app's business. Two of them the app has an
     # opinion about rather than merely reporting — `wall_margin_m`, because
     # the daemon's own default tracks the window size and that puts the walls
@@ -382,7 +382,7 @@ def test_a_pointer_inside_the_dock_reads_as_below_the_floor():
 def test_a_cursor_on_the_dock_is_near_the_floor():
     # 90 pt above the Dock's top edge is 0.137 m — comfortably inside the
     # daemon's 0.35 m default, which is what `cursor.near_floor` decides on.
-    sim = pytest.importorskip("microduck_mcp.sim_server")
+    sim = pytest.importorskip("microduck_mcp.sim.server")
     smap = a_map()
     z = smap.z_m_from_screen_pt(smap.floor_y_pt + 90.0)
     assert z == pytest.approx(0.137, abs=0.005)
@@ -390,7 +390,7 @@ def test_a_cursor_on_the_dock_is_near_the_floor():
 
 
 def test_a_cursor_up_in_an_editor_is_not_a_visit():
-    sim = pytest.importorskip("microduck_mcp.sim_server")
+    sim = pytest.importorskip("microduck_mcp.sim.server")
     smap = a_map()
     assert smap.z_m_from_screen_pt(700.0) > sim.PET_CURSOR_FLOOR_M
 
@@ -433,7 +433,7 @@ def test_the_sense_channel_is_cheap_by_construction():
     # hand had left the room *because it stopped moving* — which is exactly
     # what a hand does while it waits for the duck — is the whole feature
     # failing at the last second.
-    sim = pytest.importorskip("microduck_mcp.sim_server")
+    sim = pytest.importorskip("microduck_mcp.sim.server")
     assert pet_map.SENSE_HZ <= 5.0
     assert pet_map.SENSE_HEARTBEAT_S < sim.PET_CURSOR_STALE_S
 
@@ -461,7 +461,7 @@ def test_the_hand_talks_often_enough_to_beat_the_daemons_deadman():
     # hand's position 20 times a second EVEN WHEN THE MOUSE IS STILL — which
     # is the whole reason `_gesture_tick` runs off the UI timer rather than
     # off `mouseDragged_`, since a motionless hold produces no drag events.
-    sim = pytest.importorskip("microduck_mcp.sim_server")
+    sim = pytest.importorskip("microduck_mcp.sim.server")
     assert 1.0 / pet_map.CARRY_HZ < sim.PET_CARRY_TIMEOUT_S / 4
 
 
@@ -992,8 +992,8 @@ def test_the_chosen_level_clears_the_dock():
 # ------------------------------------------------------- the mirrors, pinned
 
 def test_the_mirrored_daemon_constants_still_match_the_daemon():
-    sim = pytest.importorskip("microduck_mcp.sim_server")
-    webui = pytest.importorskip("microduck_mcp.webui")
+    sim = pytest.importorskip("microduck_mcp.sim.server")
+    webui = pytest.importorskip("microduck_mcp.sim.webui")
     assert pet_map.PET_FRAME_MIN_PX == sim.PET_FRAME_MIN_PX
     assert pet_map.PET_FRAME_MAX_PX == sim.PET_FRAME_MAX_PX
     assert pet_map.PET_OFFSCREEN_MAX_PX == sim.PET_OFFSCREEN_MAX_PX
@@ -1037,7 +1037,7 @@ def pet_mock_constants_match(sim):
 def test_the_mock_answers_the_same_arithmetic_the_daemon_does():
     # A stand-in daemon that drifts from the real one is worse than no mock:
     # the window would be verified against a contract nothing implements.
-    sim = pytest.importorskip("microduck_mcp.sim_server")
+    sim = pytest.importorskip("microduck_mcp.sim.server")
     from microduck_mcp.pet import mock as pet_mock
     duck = pet_mock.MockDuck()
     duck.push(0.1, 0.0)

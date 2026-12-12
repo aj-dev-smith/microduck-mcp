@@ -57,7 +57,7 @@ class TheSweepKnowsItsOwn(unittest.TestCase):
 
     def test_our_processes_are_recognized_however_they_were_launched(self):
         for cmd in (
-            "python -m microduck_mcp.sim_server --scene desktop",
+            "python -m microduck_mcp.sim.server --scene desktop",
             "/x/.venv/bin/python /x/.venv/bin/duck-sim --web 8410",
             "/x/.venv/bin/duck-pet --port 8410",
         ):

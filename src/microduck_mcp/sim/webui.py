@@ -43,16 +43,16 @@ PET_PUSH_MAX = 2.0
 # What a shove may be aimed at. One gain and one clamp for both, on purpose:
 # a poke rolls the 15 g ball about 0.4 m and a flick sends it into a wall, and
 # a separate "ball gain" would be the app deciding how heavy the toy is
-# instead of the physics deciding. Mirrors sim_server.PET_PUSH_TARGETS.
+# instead of the physics deciding. Mirrors sim.server.PET_PUSH_TARGETS.
 PET_PUSH_TARGETS = ("duck", "ball")
-# The pick-up's three verbs, mirrored from sim_server.PET_CARRY_ACTIONS so a
+# The pick-up's three verbs, mirrored from sim.server.PET_CARRY_ACTIONS so a
 # typo is refused on this thread rather than after a 50 Hz tick.
 PET_CARRY_ACTIONS = ("start", "move", "end")
 # Cap on a POST body: these are all small JSON objects, and an HTTP server on
 # the sim's front door should not read an arbitrary number of bytes.
 MAX_BODY_BYTES = 64 * 1024
 # What a push gets when the daemon behind this port is not the pet's. Worded
-# like the sim's own refusal (sim_server._pet_not_a_pet_scene) because it is
+# like the sim's own refusal (sim.server._pet_not_a_pet_scene) because it is
 # the same fact: /pet/frame, /pet/config and /pet/world already say it, and
 # only /pet/push could reach a live non-pet session without it.
 PET_NOT_A_PET_SCENE = {

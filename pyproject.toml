@@ -43,8 +43,8 @@ Repository = "https://github.com/aj-dev-smith/microduck-mcp"
 Issues = "https://github.com/aj-dev-smith/microduck-mcp/issues"
 
 [project.scripts]
-duck-sim = "microduck_mcp.sim_server:main"
-duck = "microduck_mcp.client:main"
+duck-sim = "microduck_mcp.sim.server:main"
+duck = "microduck_mcp.cli:main"
 duck-mcp = "microduck_mcp.mcp_server:main"
 duck-pet = "microduck_mcp.pet.app:main"
 
@@ -58,6 +58,6 @@ packages = ["src/microduck_mcp"]
 # `--scene desktop` reads scenes/scene_desktop.xml, so the wheel has to carry
 # it. It rides *inside* the package rather than at the wheel root — a
 # top-level `scenes/` would land loose in site-packages — and
-# sim_server.local_scenes_dir() looks there first.
+# sim.server.local_scenes_dir() looks there first.
 [tool.hatch.build.targets.wheel.force-include]
 "scenes" = "microduck_mcp/scenes"

@@ -15,7 +15,7 @@ import time
 
 from .. import contract as c
 from ..contract import BodyError, BodyState, Channel, Frame
-from ...client import DEFAULT_SOCKET, request
+from ...sim.client import DEFAULT_SOCKET, request
 
 # The sim's one-shot behaviours, named as the robot names them where the two
 # share a skill, so an agent's vocabulary survives the move to hardware.

@@ -14,7 +14,7 @@ import unittest
 
 import numpy as np
 
-from microduck_mcp.sim_server import (DET_H, DET_W, HEAD_CAM_FOVY_DEG,
+from microduck_mcp.sim.server import (DET_H, DET_W, HEAD_CAM_FOVY_DEG,
                                       HEAD_CAM_PITCH_DEG, detect_goal_pixels)
 
 CAM_H = 0.23   # camera height above the turf, m (standing duck)

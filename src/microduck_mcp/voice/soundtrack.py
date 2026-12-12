@@ -20,7 +20,7 @@ this film's sound design lives:
 
 Not the arm, not a kick, not the cold open, not decoration: it fires once, at
 the moment the referee says the ball crossed the line, or it does not fire at
-all. That rule is a test, not a habit (see tests/test_soundtrack.py).
+all. That rule is a test, not a habit (see tests/voice/test_soundtrack.py).
 
 Speech comes from voice.py — the ratified pipeline, unchanged: macOS `say`,
 pitched into the duck's own synthesized personality, chirp grains blended into

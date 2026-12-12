@@ -21,7 +21,7 @@ from contextlib import redirect_stderr
 import numpy as np
 
 from microduck_mcp.voice import voice
-from microduck_mcp.sim_server import (MOUTH_HINGE_POS, MOUTH_MAX_RAD,
+from microduck_mcp.sim.server import (MOUTH_HINGE_POS, MOUTH_MAX_RAD,
                                       mouth_pose)
 from microduck_mcp.voice.voice import (ENV_RATE, GRAIN_GAIN, MOODS, MOUTH_RATE_HZ,
                                  SR, VoiceError, blend_chirps, envelope,
@@ -312,7 +312,7 @@ class Moods(unittest.TestCase):
 
     def test_an_unknown_mood_is_a_clean_sentence_everywhere(self):
         from unittest import mock
-        from microduck_mcp import client
+        from microduck_mcp import cli
         with self.assertRaisesRegex(VoiceError, "is not a mood"):
             resolve_mood("furious")
         with self.assertRaisesRegex(VoiceError, "is not a mood"):
@@ -321,11 +321,11 @@ class Moods(unittest.TestCase):
         with self.assertRaisesRegex(VoiceError, "smug"):
             resolve_mood("furious")
         # CLI: argparse refuses it before anything renders
-        with mock.patch.object(client.sys, "argv",
+        with mock.patch.object(cli.sys, "argv",
                                ["duck", "say", "hi", "--mood", "furious"]):
             with redirect_stderr(io.StringIO()) as err:
                 with self.assertRaises(SystemExit) as cm:
-                    client.main()
+                    cli.main()
         self.assertEqual(cm.exception.code, 2)
         self.assertIn("furious", err.getvalue())
 
@@ -347,7 +347,7 @@ class TheWheeeIsEarned(unittest.TestCase):
 
     def sim(self, count=None):
         from collections import deque
-        from microduck_mcp.sim_server import DuckSim, GoalReferee
+        from microduck_mcp.sim.server import DuckSim, GoalReferee
         sim = DuckSim.__new__(DuckSim)
         sim.events = deque(maxlen=500)
         sim._event_id = 0
@@ -504,38 +504,38 @@ class CliWiring(unittest.TestCase):
     def test_duck_parser_reaches_say_and_mouth(self):
         import contextlib
         from unittest import mock
-        from microduck_mcp import client
-        with mock.patch.object(client.sys, "argv",
+        from microduck_mcp import cli
+        with mock.patch.object(cli.sys, "argv",
                                ["duck", "say", "hi", "--audio-only"]):
             with mock.patch.object(voice, "run", return_value=0) as run:
                 with self.assertRaises(SystemExit):
-                    client.main()
+                    cli.main()
         self.assertEqual(run.call_args[0][0].text, "hi")
         self.assertTrue(run.call_args[0][0].audio_only)
         self.assertEqual(run.call_args[0][0].mood, "neutral")
-        with mock.patch.object(client.sys, "argv",
+        with mock.patch.object(cli.sys, "argv",
                                ["duck", "say", "oh no", "--mood", "sad"]):
             with mock.patch.object(voice, "run", return_value=0) as run:
                 with self.assertRaises(SystemExit):
-                    client.main()
+                    cli.main()
         self.assertEqual(run.call_args[0][0].mood, "sad")
-        with mock.patch.object(client.sys, "argv",
+        with mock.patch.object(cli.sys, "argv",
                                ["duck", "chirp", "inquire", "--variant", "1",
                                 "--voice-bank", "bank/"]):
             with mock.patch.object(voice, "run_chirp", return_value=0) as run:
                 with self.assertRaises(SystemExit):
-                    client.main()
+                    cli.main()
         args = run.call_args[0][0]
         self.assertEqual((args.tag, args.variant, args.voice_bank),
                          ("inquire", 1, "bank/"))
         sent = {}
-        with mock.patch.object(client.sys, "argv", ["duck", "mouth", "0.6"]):
-            with mock.patch.object(client, "request",
+        with mock.patch.object(cli.sys, "argv", ["duck", "mouth", "0.6"]):
+            with mock.patch.object(cli, "request",
                                    side_effect=lambda req, **kw: sent.update(req)
                                    or {"ok": True}):
                 with contextlib.redirect_stdout(io.StringIO()):
                     with self.assertRaises(SystemExit):
-                        client.main()
+                        cli.main()
         self.assertEqual(sent, {"cmd": "mouth", "opening": 0.6})
 
 

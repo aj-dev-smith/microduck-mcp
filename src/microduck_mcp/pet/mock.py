@@ -36,26 +36,26 @@ from . import map as pet_map
 # the block reserved for this project.
 MOCK_PORT = 8419
 
-WALK_MPS = 0.3          # the walk policy's max vx (sim_server.py:470)
+WALK_MPS = 0.3          # the walk policy's max vx (sim.server.py:470)
 STEP_HZ = 2.2           # made up; the real gait comes from the ONNX policy
 DRAG_S = 1.4            # how fast a push bleeds off, seconds
-PUSH_MAX = 2.0          # sim_server.PET_PUSH_MAX
+PUSH_MAX = 2.0          # sim.server.PET_PUSH_MAX
 DRAG_GAIN = 6.0         # webui.PET_DRAG_GAIN
-CURSOR_STALE_S = 2.0    # sim_server.PET_CURSOR_STALE_S
-CURSOR_FLOOR_M = 0.35   # sim_server.PET_CURSOR_FLOOR_M
-TOUCH_RECENT_S = 3.0    # sim_server.PET_TOUCH_RECENT_S
-TOUCH_COOLDOWN_S = 2.5  # sim_server.PET_TOUCH_ACK_COOLDOWN_S
-BALL_RADIUS_M = 0.035   # sim_server.BALL_RADIUS_M — the 70 mm floorball
+CURSOR_STALE_S = 2.0    # sim.server.PET_CURSOR_STALE_S
+CURSOR_FLOOR_M = 0.35   # sim.server.PET_CURSOR_FLOOR_M
+TOUCH_RECENT_S = 3.0    # sim.server.PET_TOUCH_RECENT_S
+TOUCH_COOLDOWN_S = 2.5  # sim.server.PET_TOUCH_ACK_COOLDOWN_S
+BALL_RADIUS_M = 0.035   # sim.server.BALL_RADIUS_M — the 70 mm floorball
 BALL_ROLL_S = 2.2       # how fast a rolled ball bleeds off, seconds. Longer
                         # than the duck's own DRAG_S: a ball keeps going, and
                         # a mock where it did not would make the window's
                         # "chase the toy off the edge of the frame" case
                         # impossible to look at.
-CARRY_TIMEOUT_S = 1.5   # sim_server.PET_CARRY_TIMEOUT_S — the deadman
-CARRY_MIN_Z_M = 0.05    # sim_server.PET_CARRY_MIN_Z_M
-CARRY_MAX_Z_M = 0.55    # sim_server.PET_CARRY_MAX_Z_M
-CARRY_HAND_MPS = 1.5    # sim_server.PET_CARRY_HAND_SPEED_MPS
-LIFT_TRIGGER_M = 0.20   # sim_server.PET_LIFT_TRIGGER_M — above this the pet
+CARRY_TIMEOUT_S = 1.5   # sim.server.PET_CARRY_TIMEOUT_S — the deadman
+CARRY_MIN_Z_M = 0.05    # sim.server.PET_CARRY_MIN_Z_M
+CARRY_MAX_Z_M = 0.55    # sim.server.PET_CARRY_MAX_Z_M
+CARRY_HAND_MPS = 1.5    # sim.server.PET_CARRY_HAND_SPEED_MPS
+LIFT_TRIGGER_M = 0.20   # sim.server.PET_LIFT_TRIGGER_M — above this the pet
                         # camera follows the duck up and the WINDOW climbs
 STAND_Z_M = 0.116       # where this crude duck's trunk sits when standing
 

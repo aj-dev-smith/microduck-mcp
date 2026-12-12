@@ -46,8 +46,8 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .. import sim_server as ss
 from ..paths import CHECKOUT_ROOT
+from ..sim import server as ss
 
 W, H = 960, 540
 PIP_W, PIP_H = 264, 198

@@ -34,8 +34,8 @@ import subprocess
 import sys
 import time
 
-from .. import client
 from ..paths import CHECKOUT_ROOT
+from ..sim import client
 
 PET_SOCKET = "/tmp/duck-pet.sock"
 PET_PORT = 8410
@@ -115,7 +115,7 @@ def _port_users(port):
 
 def _overlay_pids():
     """Stray overlays by name. Safe as a pattern: only the overlay's two
-    names — never sim_server, which on the default socket is somebody
+    names — never sim.server, which on the default socket is somebody
     else's resident duck."""
     pids = set()
     for pattern in ("microduck_mcp.pet.app", "duck-pet"):
@@ -233,7 +233,7 @@ def up(args):
                       "missing": missing,
                       "hint": "run from microduck-mcp/ or pass the flags"})
 
-    daemon_argv = [sys.executable, "-m", "microduck_mcp.sim_server",
+    daemon_argv = [sys.executable, "-m", "microduck_mcp.sim.server",
                    "--scene", "desktop", "--web", str(port),
                    "--socket", sock, "--rl-repo", rl_repo,
                    "--policies", policies]

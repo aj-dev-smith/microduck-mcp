@@ -58,7 +58,7 @@ uv run duck-sim --rl-repo ../microduck_rl --policies ../microduck/policies
 Headless by default. To watch in the MuJoCo viewer (macOS needs `mjpython`):
 
 ```bash
-uv run mjpython -m microduck_mcp.sim_server --viewer \
+uv run mjpython -m microduck_mcp.sim.server --viewer \
     --rl-repo ../microduck_rl --policies ../microduck/policies
 ```
 
@@ -273,7 +273,7 @@ defaults as `duck-sim`) and leaves any sim you have running alone.
 The duck speaks, and its beak moves while it does:
 
 ```bash
-uv run mjpython -m microduck_mcp.sim_server --viewer   # watchable sim
+uv run mjpython -m microduck_mcp.sim.server --viewer   # watchable sim
 uv run duck say "hello A J — watch the beak"
 uv run duck say "now with chirps" --voice-bank bank/
 ```

@@ -420,7 +420,7 @@ def perform(wav_path: str, traj: np.ndarray, annotation: dict,
     reserved for goals the duck actually scored), which is why its reply is
     read rather than merely drained: a refused sound is not played.
     """
-    from ..client import DEFAULT_SOCKET
+    from ..sim.client import DEFAULT_SOCKET
     import json
     import socket as socketlib
 

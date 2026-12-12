@@ -1,6 +1,7 @@
-"""Client for the Microduck sim server's Unix-socket control plane.
+"""`duck` — the command line for the Microduck sim server's control plane.
 
-Library (`request()`) plus a small CLI:
+One subcommand per socket intent (the socket itself lives in
+microduck_mcp.sim.client), plus the handful that are not intents:
 
     duck state
     duck drive 0.15 [vy] [wz]
@@ -33,35 +34,17 @@ Library (`request()`) plus a small CLI:
 
 Every subcommand but `film`, `say`, `chirp` and `train` is a one-shot intent
 over the socket; `film` runs its own headless sim and writes an mp4 (see
-film.py), `say`/`chirp` play the duck's voice host-side while streaming the
-beak to the running sim (see voice.py), and `train` drives RL runs on the GPU
-box over ssh (see train.py) — it never touches the sim at all.
+film/film.py), `say`/`chirp` play the duck's voice host-side while streaming
+the beak to the running sim (see voice/voice.py), and `train` drives RL runs on
+the GPU box over ssh (see train/train.py) — it never touches the sim at all.
 """
 
 import argparse
 import json
 import os
-import socket
 import sys
-import tempfile
 
-DEFAULT_SOCKET = os.environ.get(
-    "DUCK_SIM_SOCKET", os.path.join(tempfile.gettempdir(), "microduck-sim.sock"))
-
-
-def request(req: dict, sock_path: str = None, timeout: float = 12.0) -> dict:
-    sock_path = sock_path or DEFAULT_SOCKET
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        s.connect(sock_path)
-        s.sendall((json.dumps(req) + "\n").encode())
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            buf += chunk
-    return json.loads(buf.decode())
+from .sim.client import DEFAULT_SOCKET, request
 
 
 def main():
@@ -162,9 +145,9 @@ def main():
     # boots its own headless sim, the two voices play audio host-side and then
     # perform it, and train drives the GPU box over ssh — so their flags live
     # next to their implementations.
-    from .voice import voice
     from .film import film
     from .train import train
+    from .voice import voice
     film.add_arguments(sub.add_parser("film",
                                       help="film an autonomous match to an mp4"))
     voice.add_arguments(sub.add_parser("say",

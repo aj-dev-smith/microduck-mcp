@@ -13,7 +13,7 @@ import types
 
 import pytest
 
-from microduck_mcp.sim_server import DuckSim
+from microduck_mcp.sim.server import DuckSim
 
 
 class FakeInput:
