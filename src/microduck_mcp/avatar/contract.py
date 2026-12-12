@@ -26,7 +26,8 @@ from __future__ import annotations
 import dataclasses
 import enum
 import time
-from typing import Iterable, Protocol, runtime_checkable
+from collections.abc import Iterable
+from typing import Protocol, runtime_checkable
 
 CONTRACT_VERSION = 1
 
@@ -175,12 +176,14 @@ def clamp(v: float, lo: float, hi: float) -> float:
     return lo if v < lo else hi if v > hi else v
 
 
-# Safety envelope the daemon enforces on every intent, whatever the body.
-# Chosen inside both the sim policy's and the robot's trained command ranges.
+# Safety envelope the session enforces on every intent, whatever the body.
+# Chosen inside both the sim policy's and the robot's trained command ranges;
+# wz matches the robot gamepad's default turn limit (1.0 rad/s), since robotd
+# bounds nothing a client sends.
 LIMITS = {
     "vx": (-0.15, 0.30),
     "vy": (-0.15, 0.15),
-    "wz": (-1.5, 1.5),
+    "wz": (-1.0, 1.0),
     "neck_pitch": (-0.6, 0.6),
     "head_pitch": (-0.8, 0.8),
     "head_yaw": (-1.2, 1.2),
@@ -202,8 +205,11 @@ def bound_twist(vx: float, vy: float, wz: float) -> tuple[float, float, float, l
 
 def bound_head(vals: Iterable[float]) -> tuple[tuple[float, float, float, float], list[str]]:
     names = ("neck_pitch", "head_pitch", "head_yaw", "head_roll")
+    vals = list(vals)
+    if len(vals) != 4:
+        raise ValueError(f"a head pose is 4 angles {names}, got {len(vals)}")
     out, hit = [], []
-    for name, v in zip(names, vals):
+    for name, v in zip(names, vals, strict=True):
         lo, hi = LIMITS[name]
         c = clamp(float(v), lo, hi)
         if c != v:
