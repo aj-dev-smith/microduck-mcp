@@ -162,7 +162,8 @@ def main():
     # boots its own headless sim, the two voices play audio host-side and then
     # perform it, and train drives the GPU box over ssh — so their flags live
     # next to their implementations.
-    from . import film, voice
+    from . import voice
+    from .film import film
     from .train import train
     film.add_arguments(sub.add_parser("film",
                                       help="film an autonomous match to an mp4"))

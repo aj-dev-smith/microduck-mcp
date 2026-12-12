@@ -46,8 +46,8 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import sim_server as ss
-from .paths import CHECKOUT_ROOT
+from .. import sim_server as ss
+from ..paths import CHECKOUT_ROOT
 
 W, H = 960, 540
 PIP_W, PIP_H = 264, 198
@@ -118,7 +118,7 @@ def _soundtrack():
     sound is also strictly optional to filming, which is the shape a lazy
     import is for.
     """
-    from . import soundtrack
+    from .. import soundtrack
     return soundtrack
 
 

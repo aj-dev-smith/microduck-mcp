@@ -50,7 +50,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .film import FilmError, find_ffmpeg
+from .film.film import FilmError, find_ffmpeg
 
 SR = 48000
 
