@@ -2,7 +2,7 @@
 
 # MCP tool reference
 
-`duck-mcp` serves **20 tools**. This page is the server's own `tools/list` reply, rendered: names, titles, annotations, descriptions and schemas are exactly what an MCP client — and so the model — receives.
+`duck-mcp` serves **27 tools**. This page is the server's own `tools/list` reply, rendered: names, titles, annotations, descriptions and schemas are exactly what an MCP client — and so the model — receives.
 
 !!! info "Descriptions are the agent's manual"
     Each description below is verbatim. They are written for the model driving the duck, so they carry operating advice (speeds the gait actually tracks, how long a kick needs) rather than API prose. The [guides](../guides/index.md) explain the same tools for humans.
@@ -28,6 +28,13 @@
 | [`duck_train_stop`](#duck_train_stop) | Stop a training run | `destructive` · `idempotent` · `open-world` |
 | [`duck_train_tasks`](#duck_train_tasks) | Trainable tasks | `read-only` · `open-world` |
 | [`duck_review_rollout`](#duck_review_rollout) | Judge the newest rollout video | `read-only` · `open-world` |
+| [`duck_learn_start`](#duck_learn_start) | Learn a new behavior | `open-world` |
+| [`duck_learn_status`](#duck_learn_status) | Learn job status | `read-only` · `open-world` |
+| [`duck_learn_report`](#duck_learn_report) | Learn job report | `open-world` |
+| [`duck_learn_resume`](#duck_learn_resume) | Resume a learn job | `open-world` |
+| [`duck_learn_stop`](#duck_learn_stop) | Stop a learn job | `destructive` · `idempotent` · `open-world` |
+| [`duck_learn_list`](#duck_learn_list) | List learn jobs | `read-only` |
+| [`duck_learn_new_task`](#duck_learn_new_task) | Scaffold a new task | `open-world` |
 | [`duck_reset`](#duck_reset) | Reset the sim | `destructive` · `idempotent` |
 
 Hints are the MCP tool annotations: `read-only` never changes the sim, `destructive` ends something (an episode, a training run), `idempotent` is safe to repeat, and `open-world` reaches beyond this machine (the GPU box over ssh).
@@ -374,6 +381,131 @@ Needs GEMINI_API_KEY in the environment (free tier is plenty).
 
 **Returns:** [RolloutVerdict](#rolloutverdict) (structured output).
 
+## `duck_learn_start` { #duck_learn_start }
+
+**Learn a new behavior** · hints: `open-world`
+
+Teach the duck a behavior in ONE call: validate -> smoke test -> train -> pick a checkpoint -> export ONNX -> shape-check it -> evaluate -> report -> deploy. Returns as soon as the job is running on the GPU box; then poll duck_learn_status(job), and when it says box-done call duck_learn_report(job). Use this instead of driving duck_train_\* by hand.
+
+The smoke run (64 envs / 5 iterations) always gates the real run, and is skipped only when this task already passed one at the same clean commit; force_smoke=True runs it anyway. `iterations` is always passed explicitly (task defaults are 6,000-50,000): ~1000 at 4096 envs for a simple episodic trick, 4000-6000 for gaits. One GPU, one run: a live training session on the box is a refusal, not a queue.
+
+eval: "auto" (the family's bench and rendered clip where microduck_rl has them, else the training clip; the Gemini judge if GEMINI_API_KEY is set here), "none", or a comma list of bench,render,clip,judge. describe: what the policy should do, for the judge. pick: export the final checkpoint or the best by mean reward.
+
+deploy="sim" swaps the ONNX into the running sim ONLY when its obs layout matches the sim's (the stock sim runs legacy 61-D policies; new tasks export 65 -> 15) and `role` (default: the family's, e.g. walking for VelStand) is loaded — otherwise the report says why. deploy="robot" prepares the publish and `robotctl` commands; nothing ever runs on a robot. kind/duration_s go into the manifest (an episodic policy without duration_s gets a 4 s placeholder the report flags).
+
+Wandb is offline by default — the box needs no credentials; metrics come from the trainer's console log. dry_run=True returns the driver script and sends nothing.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `task_id` | string | **required** |
+| `iterations` | integer | `1000` |
+| `num_envs` | integer | `4096` |
+| `force_smoke` | boolean | `false` |
+| `deploy` | `"none"` \| `"sim"` \| `"robot"` | `"none"` |
+| `role` | string \| null | `null` |
+| `eval` | string | `"auto"` |
+| `describe` | string \| null | `null` |
+| `pick` | `"final"` \| `"best"` | `"final"` |
+| `video` | boolean | `true` |
+| `extra_args` | string \| null | `null` |
+| `kind` | `"episodic"` \| `"perpetual"` \| null | `null` |
+| `duration_s` | number \| null | `null` |
+| `dry_run` | boolean | `false` |
+
+**Returns:** [LearnStarted](#learnstarted) (structured output).
+
+## `duck_learn_status` { #duck_learn_status }
+
+**Learn job status** · hints: `read-only` · `open-world`
+
+Where a learn job is, without blocking: one read of the GPU box. job defaults to the newest job this machine started.
+
+Returns the stage, every stage's outcome and timestamps, training progress (iteration / total) with rsl_rl's ETA, the latest mean reward, episode length and Episode_Reward terms, and `next` — the call to make now. Read the reward terms the way microduck_rl says to: the main task term must grow (total reward can climb on regularizers alone) and every penalty must stay &lt;= 0.
+
+state: running (poll again in minutes; the first minutes of each run are JIT + scene compile and show no iterations), box-done (call duck_learn_report), done, or failed / stopped / interrupted — read `failure` (stage, detail, the log's diagnosis and tail), fix the cause, and call duck_learn_resume.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `job` | string \| null | `null` |
+
+**Returns:** [LearnStatus](#learnstatus) (structured output).
+
+## `duck_learn_report` { #duck_learn_report }
+
+**Learn job report** · hints: `open-world`
+
+The job's report.json — and, the first time it is called after the box finishes, the local stages that produce it: pull back the ONNX, metrics, publish manifest, bench tables and clip; have Gemini judge the clip (when GEMINI_API_KEY is set); write the report; then deploy if the job asked to. Calling it again returns the same report.
+
+Read `verdict` before anything else: "promising" means the judge saw the task achieved; "unreviewed" means nobody watched it yet (the numbers alone never earn "promising"); "rejected" means the judge saw no task or a gamed reward; "failed" means a stage failed (see `failure`). `layout` says which policy family the ONNX is, `deploy` what happened to it, and `deploy.robot` the commands to publish and install it — prepared, never run. A job still running is refused; poll duck_learn_status.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `job` | string \| null | `null` |
+
+**Returns:** [LearnReport](#learnreport) (structured output).
+
+## `duck_learn_resume` { #duck_learn_resume }
+
+**Resume a learn job** · hints: `open-world`
+
+Pick a failed, stopped or interrupted learn job up where it left off. Finished stages are skipped; training continues from the job's newest checkpoint (trainer checkpoints are periodic, every 250 iterations for microduck tasks, so up to that much is redone). If the box side already finished, this finishes the local stages instead. Fix what failed first — duck_learn_status's `failure` says what.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `job` | string | **required** |
+
+**Returns:** [LearnStatus](#learnstatus) (structured output).
+
+## `duck_learn_stop` { #duck_learn_stop }
+
+**Stop a learn job** · hints: `destructive` · `idempotent` · `open-world`
+
+Stop a running learn job: Ctrl-C into its tmux session on the box, then kill it. This ends hours of GPU time, so it takes an explicit job id. What survives is the last periodic checkpoint; duck_learn_resume continues from it.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `job` | string | **required** |
+
+**Returns:** [LearnStatus](#learnstatus) (structured output).
+
+## `duck_learn_list` { #duck_learn_list }
+
+**List learn jobs** · hints: `read-only`
+
+The learn jobs this machine started, newest first, with each one's last known state, stage and verdict. Local only (no box read); call duck_learn_status(job) for the live state of one. Job ids here are what every other duck_learn_\* tool takes.
+
+**Parameters:** none.
+
+**Returns:** [LearnList](#learnlist) (structured output).
+
+## `duck_learn_new_task` { #duck_learn_new_task }
+
+**Scaffold a new task** · hints: `open-world`
+
+Create a NEW trainable task on the GPU box by cloning a registered one: writes a cfg module (deep copies of the source's env and RL cfgs, its own experiment directory, a customize() hook to edit), a CPU test that pins the obs layout to the source's, and its registration in microduck_rl's tasks/__init__.py — then checks `list-envs` shows it, rolling everything back if the registry breaks.
+
+name: CamelCase (PoliteBow) -> Mjlab-PoliteBow-&lt;terrain>-MicroDuck, taking the source's terrain and suffix; source: an existing task id (duck_train_tasks lists them). Nothing is committed on the box. Next: edit customize() for the new reward, then duck_learn_start on the new id — its smoke run is the first proof the change builds. dry_run=True returns the script without sending it.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `name` | string | **required** |
+| `source` | string | **required** |
+| `dry_run` | boolean | `false` |
+
+**Returns:** [LearnNewTask](#learnnewtask) (structured output).
+
 ## `duck_reset` { #duck_reset }
 
 **Reset the sim** · hints: `destructive` · `idempotent`
@@ -466,6 +598,95 @@ What the head camera saw of the GOAL (pitch scene only) — fake mediad part 2. 
 | `age_s` | number | yes | Sim seconds since the goal was last seen |
 | `est_bearing_deg` | number \| null |  | Dead-reckoned bearing to the remembered goal, trunk yaw frame — live every tick once the goal has been sighted, even with the goal out of frame. Null until first sighted. |
 | `est_distance_m` | number \| null |  | Dead-reckoned range to the remembered goal, meters; null until a ranged sighting has happened. |
+
+### `LearnList` { #learnlist }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `ok` | boolean | yes |  |
+| `jobs` | list\[object\] | yes |  |
+| `count` | integer | yes |  |
+| `note` | string \| null |  |  |
+
+### `LearnNewTask` { #learnnewtask }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `ok` | boolean | yes |  |
+| `task_id` | string | yes |  |
+| `source` | string | yes |  |
+| `applied` | boolean | yes |  |
+| `files` | list\[string\] |  |  |
+| `experiment_name` | string \| null |  |  |
+| `module` | string \| null |  | The new cfg module's text; edit its customize() |
+| `next` | string \| null |  |  |
+| `note` | string \| null |  |  |
+| `script` | string \| null |  |  |
+
+### `LearnReport` { #learnreport }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `ok` | boolean | yes |  |
+| `job` | string | yes |  |
+| `task_id` | string | yes |  |
+| `state` | string \| null |  |  |
+| `verdict` | string | yes | promising (the judge saw the task achieved) \| unreviewed (no judge: watch the clip) \| rejected (the judge saw no task or a gamed reward) \| failed |
+| `reasons` | list\[string\] |  |  |
+| `summary` | string | yes | One paragraph for a human |
+| `metrics` | object |  |  |
+| `reward_curve` | list\[object\] |  | At most 100 points: iteration, mean_reward, mean_episode_length |
+| `checkpoint` | object |  |  |
+| `layout` | object |  | The ONNX's obs -> action widths and family (mouth-v1 65 -> 15, legacy-61 61 -> 14) |
+| `onnx` | object |  |  |
+| `evaluation` | object |  |  |
+| `deploy` | object \| null |  | What deploy did or why it didn't, plus the prepared (never run) publish and robotctl commands |
+| `failure` | object \| null |  |  |
+| `local_dir` | string \| null |  |  |
+| `next` | string \| null |  |  |
+
+### `LearnStage` { #learnstage }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes |  |
+| `state` | string | yes | pending, running, ok, skipped, failed, stopped or interrupted |
+| `started` | string \| null |  |  |
+| `ended` | string \| null |  |  |
+| `detail` | string \| null |  |  |
+
+### `LearnStarted` { #learnstarted }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `ok` | boolean | yes |  |
+| `job` | string | yes | The job id every other duck_learn_\* tool takes |
+| `started` | boolean | yes | False for a dry run |
+| `session` | string \| null |  |  |
+| `spec` | object |  | What the job will do: iterations, envs, eval steps, deploy target, the manifest's kind |
+| `next` | string \| null |  | What to call next |
+| `warning` | string \| null |  |  |
+| `note` | string \| null |  |  |
+| `script` | string \| null |  | Dry run only: the launch script |
+| `driver` | string \| null |  | Dry run only: the exact bash the box would run in tmux |
+
+### `LearnStatus` { #learnstatus }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `ok` | boolean | yes |  |
+| `job` | string | yes |  |
+| `task_id` | string | yes |  |
+| `state` | string | yes | running \| box-done (call duck_learn_report) \| done \| failed \| stopped \| interrupted (resume either) \| missing |
+| `stage` | string \| null |  | The stage running, or the first one not finished |
+| `stages` | list\[[LearnStage](#learnstage)\] |  |  |
+| `next` | string | yes | What to do now, in one sentence |
+| `alive` | boolean \| null |  |  |
+| `progress` | object \| null |  | Smoke/train only: iteration, total, fraction |
+| `eta` | string \| null |  | rsl_rl's own ETA |
+| `metrics` | object \| null |  | The latest iteration: mean reward, episode length, steps/s, and the Episode_Reward terms |
+| `failure` | object \| null |  | Which stage failed, why, the log's diagnosis and its tail |
+| `note` | string \| null |  |  |
 
 ### `MachineStatus` { #machinestatus }
 

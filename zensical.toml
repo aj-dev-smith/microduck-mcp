@@ -54,7 +54,13 @@ nav = [
     { "Robot body" = "avatar/robot-body.md" },
     { "Safety: leases & deadman" = "avatar/safety.md" },
   ] },
-  { "Training pipeline" = "training-pipeline/index.md" },
+  { "Training pipeline" = [
+    "training-pipeline/index.md",
+    { "Stages" = "training-pipeline/stages.md" },
+    { "Job files" = "training-pipeline/job-files.md" },
+    { "Examples" = "training-pipeline/examples.md" },
+    { "What needs the box" = "training-pipeline/on-the-box.md" },
+  ] },
   { "Real robot" = "real-robot/index.md" },
   { "Reference" = [
     "reference/index.md",
