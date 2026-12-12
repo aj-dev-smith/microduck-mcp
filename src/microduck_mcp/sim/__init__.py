@@ -3,6 +3,8 @@
     server.py      `duck-sim` — the sim daemon: physics, policy, the machine
                    and emote clocks, the desktop-pet scene, and the
                    Unix-socket intents
+    model.py       building the MuJoCo model: scenes (microduck_rl's and the
+                   templates in scenes/), the mocap beak, infer_policy import
     referee.py     goal-line geometry and the scoreboard (pitch scene only)
     perception.py  "fake mediad": the head-camera ball and goal detectors —
                    pure pixels + pinhole geometry, never the scene

@@ -24,16 +24,16 @@ from collections import deque
 
 import numpy as np
 
-from microduck_mcp.sim.server import (DUCK_HEIGHT_M, LOCAL_SCENES,
-                                      PET_CARRY_EQ, PET_CARRY_MIN_Z_M,
-                                      PET_CARRY_TIMEOUT_S, PET_FRAME_PX,
-                                      PET_HAND_BODY, PET_INHABITED_S,
-                                      PET_LIFT_TRIGGER_M, PET_PARK_POS,
-                                      PET_PLATFORM_GEOMS, PET_PROP_GEOMS,
-                                      PET_PX_PER_METER, PET_RAIL_GEOMS,
-                                      MOUTH_BODY, PET_SOLID_HALF_H,
-                                      PET_SOLID_SINK, PET_WALL_GEOMS, DuckSim,
-                                      local_scene_xml, local_scenes_dir)
+from microduck_mcp.sim.model import (LOCAL_SCENES, MOUTH_BODY,
+                                     local_scene_xml, local_scenes_dir)
+from microduck_mcp.sim.server import (DUCK_HEIGHT_M, PET_CARRY_EQ,
+                                      PET_CARRY_MIN_Z_M, PET_CARRY_TIMEOUT_S,
+                                      PET_FRAME_PX, PET_HAND_BODY,
+                                      PET_INHABITED_S, PET_LIFT_TRIGGER_M,
+                                      PET_PARK_POS, PET_PLATFORM_GEOMS,
+                                      PET_PROP_GEOMS, PET_PX_PER_METER,
+                                      PET_RAIL_GEOMS, PET_SOLID_HALF_H,
+                                      PET_SOLID_SINK, PET_WALL_GEOMS, DuckSim)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
@@ -50,7 +50,7 @@ def _desktop_model():
     except (FileNotFoundError, KeyError):
         return None, None
     import mujoco
-    from microduck_mcp.sim.server import load_model_with_mouth
+    from microduck_mcp.sim.model import load_model_with_mouth
     model, _ = load_model_with_mouth(path, xml_text)
     return model, mujoco.MjData(model)
 

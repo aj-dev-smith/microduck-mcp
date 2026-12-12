@@ -5,7 +5,7 @@
 
          NOT DIRECTLY LOADABLE — this is a template. `@ROBOT_XML@` and
          `@MESHDIR@` are substituted with absolute paths under --rl-repo at
-         load time (sim.server.local_scene_xml). MuJoCo resolves `<include>`
+         load time (sim.model.local_scene_xml). MuJoCo resolves `<include>`
          relative to the INCLUDING file but `meshdir` relative to the MAIN
          file, so a scene living outside microduck_rl has to say both, and
          only the daemon knows where the clone is.

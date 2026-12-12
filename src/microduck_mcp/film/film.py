@@ -49,6 +49,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ..paths import CHECKOUT_ROOT
 from ..sim import server as ss
+from ..sim.model import SCENES
 
 W, H = 960, 540
 PIP_W, PIP_H = 264, 198
@@ -647,7 +648,7 @@ def add_arguments(parser: argparse.ArgumentParser):
                              f"(default {DEFAULT_CAP_S:g})")
     parser.add_argument("--machine", default=DEFAULT_MACHINE, metavar="PATH",
                         help=f"behavior machine to arm (default {DEFAULT_MACHINE})")
-    parser.add_argument("--scene", choices=sorted(ss.SCENES), default="pitch",
+    parser.add_argument("--scene", choices=sorted(SCENES), default="pitch",
                         help="scene to film (needs a goal; default pitch)")
     parser.add_argument("--rl-repo", default=os.environ.get("MICRODUCK_RL_REPO",
                                                             "../microduck_rl"),

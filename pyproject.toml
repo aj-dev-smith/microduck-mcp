@@ -59,7 +59,7 @@ packages = ["src/microduck_mcp"]
 # `--scene desktop` reads scenes/scene_desktop.xml, so the wheel has to carry
 # it. It rides *inside* the package rather than at the wheel root — a
 # top-level `scenes/` would land loose in site-packages — and
-# sim.server.local_scenes_dir() looks there first.
+# sim.model.local_scenes_dir() looks there first.
 [tool.hatch.build.targets.wheel.force-include]
 "scenes" = "microduck_mcp/scenes"
 
