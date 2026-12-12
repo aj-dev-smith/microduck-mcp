@@ -18,9 +18,23 @@ import numpy as np
 
 from microduck_mcp.film import film
 from microduck_mcp.film.film import (
-    DISCARD, FALLBACK, FPS, KEEP, MATCH_SPAWNS, FilmError, MatchFilm, Take,
-    classify_take, encode, feed_lines, find_ffmpeg, hud_lines, resolve_machine,
-    select_take, take_path)
+    DISCARD,
+    FALLBACK,
+    FPS,
+    KEEP,
+    MATCH_SPAWNS,
+    FilmError,
+    MatchFilm,
+    Take,
+    classify_take,
+    encode,
+    feed_lines,
+    find_ffmpeg,
+    hud_lines,
+    resolve_machine,
+    select_take,
+    take_path,
+)
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None
 

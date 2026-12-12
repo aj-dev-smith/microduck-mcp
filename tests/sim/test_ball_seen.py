@@ -14,9 +14,13 @@ import unittest
 
 import numpy as np
 
-from microduck_mcp.sim.perception import (BALL_RADIUS_M, DET_H, DET_W,
-                                          HEAD_CAM_FOVY_DEG,
-                                          detect_ball_pixels)
+from microduck_mcp.sim.perception import (
+    BALL_RADIUS_M,
+    DET_H,
+    DET_W,
+    HEAD_CAM_FOVY_DEG,
+    detect_ball_pixels,
+)
 
 FL = (DET_H / 2) / math.tan(math.radians(HEAD_CAM_FOVY_DEG) / 2)
 ORANGE = (255, 140, 0)

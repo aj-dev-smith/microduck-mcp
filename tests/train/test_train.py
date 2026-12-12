@@ -18,7 +18,6 @@ from unittest import mock
 
 from microduck_mcp.train import train
 
-
 # --------------------------------------------------------------------------
 # Fixtures — real output, kept verbatim
 # --------------------------------------------------------------------------

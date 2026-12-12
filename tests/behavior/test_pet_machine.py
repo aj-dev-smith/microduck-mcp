@@ -17,7 +17,12 @@ import unittest
 import numpy as np
 
 from microduck_mcp.behavior.machine import (
-    BEHAVIORS, GUARD_PATHS, Machine, MachineError, _pose_digest, compile_guard)
+    BEHAVIORS,
+    GUARD_PATHS,
+    Machine,
+    _pose_digest,
+    compile_guard,
+)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))

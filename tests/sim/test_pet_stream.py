@@ -24,16 +24,31 @@ from collections import deque
 
 import numpy as np
 
-from microduck_mcp.sim.model import (LOCAL_SCENES, MOUTH_BODY,
-                                     local_scene_xml, local_scenes_dir)
-from microduck_mcp.sim.server import (DUCK_HEIGHT_M, PET_CARRY_EQ,
-                                      PET_CARRY_MIN_Z_M, PET_CARRY_TIMEOUT_S,
-                                      PET_FRAME_PX, PET_HAND_BODY,
-                                      PET_INHABITED_S, PET_LIFT_TRIGGER_M,
-                                      PET_PARK_POS, PET_PLATFORM_GEOMS,
-                                      PET_PROP_GEOMS, PET_PX_PER_METER,
-                                      PET_RAIL_GEOMS, PET_SOLID_HALF_H,
-                                      PET_SOLID_SINK, PET_WALL_GEOMS, DuckSim)
+from microduck_mcp.sim.model import (
+    LOCAL_SCENES,
+    MOUTH_BODY,
+    local_scene_xml,
+    local_scenes_dir,
+)
+from microduck_mcp.sim.server import (
+    DUCK_HEIGHT_M,
+    PET_CARRY_EQ,
+    PET_CARRY_MIN_Z_M,
+    PET_CARRY_TIMEOUT_S,
+    PET_FRAME_PX,
+    PET_HAND_BODY,
+    PET_INHABITED_S,
+    PET_LIFT_TRIGGER_M,
+    PET_PARK_POS,
+    PET_PLATFORM_GEOMS,
+    PET_PROP_GEOMS,
+    PET_PX_PER_METER,
+    PET_RAIL_GEOMS,
+    PET_SOLID_HALF_H,
+    PET_SOLID_SINK,
+    PET_WALL_GEOMS,
+    DuckSim,
+)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
@@ -50,6 +65,7 @@ def _desktop_model():
     except (FileNotFoundError, KeyError):
         return None, None
     import mujoco
+
     from microduck_mcp.sim.model import load_model_with_mouth
     model, _ = load_model_with_mouth(path, xml_text)
     return model, mujoco.MjData(model)
@@ -290,8 +306,9 @@ class Frame(unittest.TestCase):
     def _frame(self, **req):
         resp = self.sim._handle_pet_frame(req)
         self.assertTrue(resp.get("ok"), resp.get("error"))
-        from PIL import Image
         import io
+
+        from PIL import Image
         return resp, np.array(Image.open(io.BytesIO(resp["png"])))
 
     def test_shape_and_channels(self):
@@ -447,6 +464,7 @@ class BallInTheScene(unittest.TestCase):
         # covers, so a ball of another size reads at a proportionally wrong
         # distance and the approach stops short of a pocket it thinks it is in.
         import mujoco
+
         from microduck_mcp.sim.perception import BALL_RADIUS_M
         gid = mujoco.mj_name2id(_MODEL, mujoco.mjtObj.mjOBJ_GEOM, "ball_geom")
         self.assertGreaterEqual(gid, 0, "no ball_geom in the desktop scene")
@@ -498,8 +516,8 @@ class BallInTheScene(unittest.TestCase):
     def test_the_ball_is_in_the_picture_but_not_in_the_duck(self):
         import io
 
-        from PIL import Image
         import mujoco
+        from PIL import Image
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
         _settle(sim, 200)
@@ -558,7 +576,11 @@ class BallInTheScene(unittest.TestCase):
         # name standing in for a fact. It is the fact now — and it has to be,
         # or `boot` would be a node with no policy behind it.
         import mujoco
-        from microduck_mcp.sim.server import PET_BALL_JOINT, kick_policies_apply
+
+        from microduck_mcp.sim.server import (
+            PET_BALL_JOINT,
+            kick_policies_apply,
+        )
         self.assertGreaterEqual(
             mujoco.mj_name2id(_MODEL, mujoco.mjtObj.mjOBJ_JOINT,
                               PET_BALL_JOINT), 0)
@@ -599,6 +621,7 @@ class BallInTheScene(unittest.TestCase):
         # for the rest of the session and unreachable (the head camera cannot
         # see the wall, so `ball_seen` keeps inviting a chase into it).
         import mujoco
+
         from microduck_mcp.sim.server import PET_BALL_WALL_PAD_M
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
@@ -695,6 +718,7 @@ def _carry_steps(sim, n):
     is the pose the human asked for this tick.
     """
     import mujoco
+
     from microduck_mcp.sim.server import DECIMATION, TIMESTEP
     for _ in range(n):
         sim.pet_carry_tick()
@@ -1181,7 +1205,6 @@ class Walls(unittest.TestCase):
         self.assertIn("framebuffer", resp["error"])
 
     def test_a_wall_actually_stops_a_duck(self):
-        import mujoco
         gid = self.sim._pet_geoms["pet_wall_right"]
         self.sim._handle_pet_config({"screen_width_m": 0.4, "wall_margin_m": 0.0})
         _reset_pose(self.sim, x=0.10, z=0.30)
@@ -1505,6 +1528,7 @@ class Human(unittest.TestCase):
 
     def sim(self, x=0.0, emotes=True):
         import types
+
         from microduck_mcp.behavior.emote import EmoteLibrary
         sim = DuckSim.__new__(DuckSim)
         sim.pet = sim._pet_default_config()

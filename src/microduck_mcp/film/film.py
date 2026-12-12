@@ -430,7 +430,7 @@ class MatchFilm:
         d.rectangle([bx - 3, by, W - 13, by + (66 if mouth is None else 88)],
                     fill=(12, 12, 12))
         for i, (line, col) in enumerate(zip(hud_lines(sim._machine_digest()),
-                                            HUD_COLORS)):
+                                            HUD_COLORS, strict=False)):
             d.text((bx + 6, by + 4 + 20 * i), line, font=f.mono_s, fill=col)
         if mouth is not None:
             # The beak trajectory, while the duck is talking: the same signal

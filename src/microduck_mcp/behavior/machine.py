@@ -74,9 +74,9 @@ test by passing `rng=` to Machine.
 import ast
 import math
 import random
-import tomllib
 
 import numpy as np
+import tomllib
 
 # Every path a guard may read. The digest is built each tick by the executor;
 # ball fields come from the camera detector (fake mediad), the rest from
@@ -214,7 +214,7 @@ def compile_guard(expr: str):
                 return not v
             if isinstance(node, ast.Compare):
                 left = ev(node.left)
-                for op, comp in zip(node.ops, node.comparators):
+                for op, comp in zip(node.ops, node.comparators, strict=True):
                     right = ev(comp)
                     if left is None or right is None:
                         return False

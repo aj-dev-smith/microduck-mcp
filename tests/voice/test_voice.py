@@ -11,7 +11,6 @@ clamp-and-pose math in the sim server.
 """
 
 import io
-import json
 import math
 import os
 import tempfile
@@ -20,13 +19,24 @@ from contextlib import redirect_stderr
 
 import numpy as np
 
+from microduck_mcp.sim.model import MOUTH_HINGE_POS, MOUTH_MAX_RAD, mouth_pose
 from microduck_mcp.voice import voice
-from microduck_mcp.sim.model import (MOUTH_HINGE_POS, MOUTH_MAX_RAD,
-                                     mouth_pose)
 from microduck_mcp.voice.voice import (
-    ENV_RATE, GRAIN_GAIN, MOODS, MOUTH_RATE_HZ, SR, VoiceError, blend_chirps,
-    envelope, load_grain, load_wav48, modulation_chain, mouth_trajectory,
-    resolve_mood, save_wav48, syllable_peaks)
+    ENV_RATE,
+    GRAIN_GAIN,
+    MOODS,
+    MOUTH_RATE_HZ,
+    SR,
+    VoiceError,
+    blend_chirps,
+    envelope,
+    load_grain,
+    modulation_chain,
+    mouth_trajectory,
+    resolve_mood,
+    save_wav48,
+    syllable_peaks,
+)
 
 
 def tone_bursts(centers_s, dur_s=2.0, burst_s=0.12, freq=300.0):
@@ -311,6 +321,7 @@ class Moods(unittest.TestCase):
 
     def test_an_unknown_mood_is_a_clean_sentence_everywhere(self):
         from unittest import mock
+
         from microduck_mcp import cli
         with self.assertRaisesRegex(VoiceError, "is not a mood"):
             resolve_mood("furious")
@@ -330,7 +341,9 @@ class Moods(unittest.TestCase):
 
     def test_the_mcp_tool_refuses_it_as_a_tool_error(self):
         from unittest import mock
+
         from mcp.server.mcpserver.exceptions import ToolError
+
         from microduck_mcp import mcp_server
         with mock.patch.object(voice, "find_ffmpeg", return_value="ffmpeg"):
             with self.assertRaisesRegex(ToolError, "is not a mood"):
@@ -346,6 +359,7 @@ class TheWheeeIsEarned(unittest.TestCase):
 
     def sim(self, count=None):
         from collections import deque
+
         from microduck_mcp.sim.referee import GoalReferee
         from microduck_mcp.sim.server import DuckSim
         sim = DuckSim.__new__(DuckSim)
@@ -504,6 +518,7 @@ class CliWiring(unittest.TestCase):
     def test_duck_parser_reaches_say_and_mouth(self):
         import contextlib
         from unittest import mock
+
         from microduck_mcp import cli
         with mock.patch.object(cli.sys, "argv",
                                ["duck", "say", "hi", "--audio-only"]):

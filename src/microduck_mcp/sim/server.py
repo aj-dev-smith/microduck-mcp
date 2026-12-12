@@ -439,7 +439,7 @@ class DuckSim:
         mujoco.mj_forward(self.model, self.data)
         self._qpos0 = self.data.qpos.copy()
 
-        self._requests: "queue.Queue[tuple[dict, queue.Queue]]" = queue.Queue()
+        self._requests: queue.Queue[tuple[dict, queue.Queue]] = queue.Queue()
         self._renderer = None
         self._frame_count = 0
         self.sim_time = 0.0
@@ -1737,9 +1737,9 @@ class DuckSim:
         """
         half = self._pet_wall_x()
         z = PET_SOLID_HALF_H - PET_SOLID_SINK
-        for name, sign in zip(PET_WALL_GEOMS, (-1.0, 1.0)):
+        for name, sign in zip(PET_WALL_GEOMS, (-1.0, 1.0), strict=True):
             self._pet_set_geom(name, [sign * half, 0.0, z])
-        for name, sign in zip(PET_RAIL_GEOMS, (-1.0, 1.0)):
+        for name, sign in zip(PET_RAIL_GEOMS, (-1.0, 1.0), strict=True):
             self._pet_set_geom(name, [0.0, sign * self.pet["corridor_m"], z])
         self._pet_ball_into_play()
 
@@ -2871,7 +2871,7 @@ class DuckSim:
     # ---------- socket plumbing ----------
 
     def submit(self, req: dict, timeout: float = 10.0) -> dict:
-        respq: "queue.Queue[dict]" = queue.Queue()
+        respq: queue.Queue[dict] = queue.Queue()
         self._requests.put((req, respq))
         return respq.get(timeout=timeout)
 
@@ -2980,7 +2980,7 @@ def serve_socket(sim: DuckSim, sock_path: str, stop: threading.Event):
         while not stop.is_set():
             try:
                 conn, _ = server.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except OSError:
                 return

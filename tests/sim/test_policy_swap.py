@@ -11,8 +11,6 @@ local import picks up fakes.
 import sys
 import types
 
-import pytest
-
 from microduck_mcp.sim.server import DuckSim
 
 

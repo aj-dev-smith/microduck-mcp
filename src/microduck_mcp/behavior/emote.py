@@ -28,9 +28,9 @@ where the author is watching, rather than mid-gesture where nobody is.
 
 import glob
 import os
-import tomllib
 
 import numpy as np
+import tomllib
 
 # The head channels, in policy.head_offset order. Trained per-joint caps are
 # neck/head_pitch ±1.1, head_yaw ±1.4, head_roll ±0.31 (microduck_rl's
@@ -90,7 +90,7 @@ class Emote:
         if self.keys[0]["t"] != 0.0:
             raise EmoteError(f"{self.name}: the first key must be t = 0.0 "
                              f"(the pose the gesture starts from)")
-        for prev, k in zip(self.keys, self.keys[1:]):
+        for prev, k in zip(self.keys, self.keys[1:], strict=False):
             if k["t"] <= prev["t"]:
                 raise EmoteError(
                     f"{self.name}: key times must increase — {k['t']} does not "
