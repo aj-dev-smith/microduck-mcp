@@ -20,12 +20,12 @@ Four programs are installed with the package:
 
 ```text
 usage: duck [-h] [--socket SOCKET]
-            {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train} ...
+            {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn} ...
 
 Microduck sim client
 
 positional arguments:
-  {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train}
+  {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn}
     mouth               set the beak opening
     pet                 the desktop pet's view of the world
     emote               play an authored gesture
@@ -33,6 +33,7 @@ positional arguments:
     say                 speak: audio host-side, beak in sim
     chirp               play one call from the duck's voice bank
     train               launch and read RL runs on the GPU box
+    learn               train, export, check and deploy a new behavior in one job
 
 options:
   -h, --help            show this help message and exit
@@ -58,6 +59,7 @@ options:
 | [`duck say`](#duck-say) | Speak: audio host-side, beak in sim. |
 | [`duck chirp`](#duck-chirp) | Play one call from the duck's voice bank. |
 | [`duck train`](#duck-train) | Launch and read RL runs on the GPU box. |
+| [`duck learn`](#duck-learn) | Train, export, check and deploy a new behavior in one job. |
 
 ### `duck ping` { #duck-ping }
 
@@ -388,6 +390,61 @@ options:
   --tail TAIL           status: log lines to read back
   --refresh             tasks: re-read the registry
   --dry-run             start: print the script instead of sending it
+```
+
+### `duck learn` { #duck-learn }
+
+Train, export, check and deploy a new behavior in one job.
+
+```text
+usage: duck learn [-h] [--iterations ITERATIONS] [--num-envs NUM_ENVS]
+                  [--no-smoke-skip] [--pick {final,best}] [--deploy {none,sim,robot}]
+                  [--role {walking,standing,sitstand,ground_pick,kick_left,kick_right,roulade}]
+                  [--eval EVAL] [--describe DESCRIBE] [--kind {episodic,perpetual}]
+                  [--duration-s DURATION_S] [--skill-name SKILL_NAME] [--no-video]
+                  [--logger {offline,wandb,tensorboard}] [--extra EXTRA]
+                  [--from SOURCE] [--wait] [--poll-s POLL_S] [--remote] [--dry-run]
+                  {start,status,resume,stop,list,report,new-task} [arg]
+
+positional arguments:
+  {start,status,resume,stop,list,report,new-task}
+  arg                   task id for start, job id for status/resume/stop/report, the
+                        new task's name for new-task
+
+options:
+  -h, --help            show this help message and exit
+  --iterations ITERATIONS
+                        training iterations, always passed explicitly (default 1000)
+  --num-envs NUM_ENVS   parallel envs for the real run (the smoke run is always 64)
+  --no-smoke-skip       run the smoke test even if this task already passed one at
+                        this commit
+  --pick {final,best}   which checkpoint to export: the final one, or the best by mean
+                        reward
+  --deploy {none,sim,robot}
+                        sim: swap into the running sim if the layouts agree; robot:
+                        prepare the publish/robotctl commands (never run)
+  --role {walking,standing,sitstand,ground_pick,kick_left,kick_right,roulade}
+                        the sim role --deploy sim replaces (default: the task
+                        family's)
+  --eval EVAL           auto, none, or a comma list of bench,render,clip,judge
+  --describe DESCRIBE   what the policy should do, for the judge
+  --kind {episodic,perpetual}
+                        episodic or perpetual (default: the family's)
+  --duration-s DURATION_S
+                        episodic length for the manifest
+  --skill-name SKILL_NAME
+                        the policy's name in the manifest
+  --no-video            skip training-video capture (no clip to judge)
+  --logger {offline,wandb,tensorboard}
+                        offline: wandb with WANDB_MODE=offline (no credentials on the
+                        box)
+  --extra EXTRA         extra flags for the trainer, verbatim
+  --from SOURCE         new-task: the registered task to clone
+  --wait                start/resume: block until the box is done, then write the
+                        report
+  --poll-s POLL_S       --wait: seconds between status reads
+  --remote              list: also list the jobs on the box
+  --dry-run             start/new-task: print the scripts, send nothing
 ```
 
 ## `duck-sim` { #program-duck-sim }
