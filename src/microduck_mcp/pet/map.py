@@ -1,8 +1,8 @@
 """The screen ↔ sim mapping for the desktop pet — pure arithmetic, no Cocoa.
 
 Everything the overlay knows about *where the duck is* lives here, in plain
-numbers, so it can be tested on any machine (`tests/test_pet_app.py`) and read
-by anyone arguing about the geometry without booting a window server.
+numbers, so it can be tested on any machine (`tests/pet/test_pet_app.py`) and
+read by anyone arguing about the geometry without booting a window server.
 
 The whole trick, in one paragraph. The sim floor is the ordinary infinite
 ground plane; we pin it to the Dock's top edge. An orthographic side-on camera
@@ -50,8 +50,8 @@ DEFAULT_WINDOW_PT = 300.0
 # the daemon sends carries `ball.radius_m`, and `POST /pet/config` echoes
 # `ball_radius_m` besides. It is here so the app can size a grab box before
 # the first pose lands, and it is pinned to the daemon by the mirror test in
-# tests/test_pet_app.py — a ball drawn at the wrong size would be a ball you
-# reach for and miss.
+# tests/pet/test_pet_app.py — a ball drawn at the wrong size would be a ball
+# you reach for and miss.
 BALL_RADIUS_M = 0.035
 
 # How far in from the edge of the band the invisible walls stand, in metres of
@@ -119,7 +119,7 @@ PET_MAX_TAIL_PT = 40.0      # travel in the last FLICK_WINDOW_S -> < 0.37 m/s
 # NET DISPLACEMENT, start to finish — not path length, and the difference is
 # the whole point: a stroke goes back and forth over the same duck and its net
 # displacement is near zero, which is exactly what a petting hand should look
-# like. (Path length is not available to measure anyway: `pet_app.sampleDrag_`
+# like. (Path length is not available to measure anyway: `pet.app.sampleDrag_`
 # keeps only the last 24 samples, so a long gesture's early travel is gone by
 # the time anyone asks.) About two thirds of a duck.
 PET_MAX_TRAVEL_PT = 120.0
@@ -127,7 +127,7 @@ PET_MAX_TRAVEL_PT = 120.0
 # A press that never moves is a fourth gesture — a hold, which the pick-up
 # lane turns into a carry. Six points is one Retina pixel-pair of tremor; more
 # than that and the hand is dragging, and this press can never become a hold
-# no matter how long it lasts. `pet_app.sampleDrag_` latches that the moment
+# no matter how long it lasts. `pet.app.sampleDrag_` latches that the moment
 # it happens, because the sampler is the only thing that sees every mouse
 # move — a promotion decided from anywhere else would be deciding about a hand
 # it did not watch.
@@ -493,7 +493,7 @@ def classify_release(dt_s: float, total_dx_pt: float, total_dy_pt: float,
     over five numbers, so the whole vocabulary of the mouse can be tested
     without a window server, and the app is left holding nothing but "when did
     the button go down and where has it been since". Every gesture judged here
-    BEGAN on the duck — `pet_app.release_kind` answers for the ball and the
+    BEGAN on the duck — `pet.app.release_kind` answers for the ball and the
     carry before this is consulted.
 
     The three cases, in the order they are asked:
@@ -511,7 +511,7 @@ def classify_release(dt_s: float, total_dx_pt: float, total_dy_pt: float,
         (`PET_MAX_TRAVEL_PT`) and finished slowly (`PET_MAX_TAIL_PT` over the
         flick window) is a **pet**. A slow press that never moved at all lands
         here too, which is the right reading of a hand resting on a duck (and
-        the same one `pet_app.endDrag_` gives a carry that let go straight
+        the same one `pet.app.endDrag_` gives a carry that let go straight
         away). Where the hand was at RELEASE is deliberately not asked: the
         duck keeps walking while it is stroked, and on the first live test
         every honest pet ended a few points off a silhouette that had walked

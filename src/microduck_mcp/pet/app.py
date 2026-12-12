@@ -89,7 +89,8 @@ import signal
 import sys
 import time
 
-from . import pet_feed, pet_map
+from . import feed as pet_feed
+from . import map as pet_map
 
 # How often the window redraws and re-reads the feed. Higher than the frame
 # rate on purpose: the window position should be applied the instant a frame
@@ -1079,7 +1080,7 @@ def run(args) -> int:
 
     smap = screen_map_for(AppKit, args)
     if args.mock:
-        from . import pet_mock
+        from . import mock as pet_mock
         # A mock that binds duck-sim's own port would either lose the race
         # with a running daemon or win it, and both are worse than a port of
         # its own. An explicit --port still wins.

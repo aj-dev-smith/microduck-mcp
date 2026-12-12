@@ -28,9 +28,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import pet_map
+from . import map as pet_map
 
-# `--mock` cannot use pet_feed.DEFAULT_PORT: that is duck-sim's own web port,
+# `--mock` cannot use pet.feed.DEFAULT_PORT: that is duck-sim's own web port,
 # and the whole point of the mock is running with a daemon absent — or with a
 # real one on the box that this must not fight over. 8419 is the far end of
 # the block reserved for this project.
@@ -89,7 +89,7 @@ class MockDuck:
         # one with no MuJoCo in the room — and it is deliberately as crude as
         # the duck's sweep. What has to be RIGHT is the contract: the metres,
         # the `ball` block, and `ball_bbox` going null the instant the ball
-        # leaves the frame, because that null is the case pet_app's fallback
+        # leaves the frame, because that null is the case pet.app's fallback
         # arithmetic exists for.
         self.ball_x = 0.45
         self.ball_vx = 0.0
@@ -490,7 +490,7 @@ def start_mock(port: int) -> ThreadingHTTPServer:
         def _carry(self, body):
             """`/pet/carry`, refused the same three ways the daemon refuses it.
 
-            The 409 is the one that matters here: `pet_feed` clears its token
+            The 409 is the one that matters here: `pet.feed` clears its token
             on one, and the app tears its gesture down when the feed says it
             is no longer carrying anything. Neither of those paths would ever
             run against a mock that answered 200 to everything.

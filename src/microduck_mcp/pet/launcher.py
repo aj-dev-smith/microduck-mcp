@@ -34,8 +34,8 @@ import subprocess
 import sys
 import time
 
-from . import client
-from .paths import CHECKOUT_ROOT
+from .. import client
+from ..paths import CHECKOUT_ROOT
 
 PET_SOCKET = "/tmp/duck-pet.sock"
 PET_PORT = 8410
@@ -118,7 +118,7 @@ def _overlay_pids():
     names — never sim_server, which on the default socket is somebody
     else's resident duck."""
     pids = set()
-    for pattern in ("microduck_mcp.pet_app", "duck-pet"):
+    for pattern in ("microduck_mcp.pet.app", "duck-pet"):
         try:
             out = subprocess.run(["pgrep", "-f", pattern],
                                  capture_output=True, text=True, timeout=10)
@@ -264,7 +264,7 @@ def up(args):
                           "request": req, "response": resp})
 
     overlay_pid = _spawn("overlay", [sys.executable, "-m",
-                                     "microduck_mcp.pet_app",
+                                     "microduck_mcp.pet.app",
                                      "--port", str(port)])
     # The overlay fails fast when it does (no screen, bad port) — a couple
     # of seconds is enough to tell a launch from a crash-on-arrival.

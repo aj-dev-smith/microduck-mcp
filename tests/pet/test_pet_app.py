@@ -16,7 +16,9 @@ import time
 
 import pytest
 
-from microduck_mcp import pet_app, pet_feed, pet_map
+from microduck_mcp.pet import app as pet_app
+from microduck_mcp.pet import feed as pet_feed
+from microduck_mcp.pet import map as pet_map
 
 # AJ's MacBook, read live from NSScreen during recon: one 1728×1117 pt display,
 # backingScaleFactor 2.0, a 90 pt Dock band at the bottom and a 33 pt menu bar.
@@ -1013,7 +1015,7 @@ def test_the_mirrored_daemon_constants_still_match_the_daemon():
 
 def pet_mock_constants_match(sim):
     """The stand-in daemon's mirrors of the human channel, pinned too."""
-    from microduck_mcp import pet_mock
+    from microduck_mcp.pet import mock as pet_mock
     return (pet_mock.CURSOR_STALE_S == sim.PET_CURSOR_STALE_S
             and pet_mock.CURSOR_FLOOR_M == sim.PET_CURSOR_FLOOR_M
             and pet_mock.TOUCH_RECENT_S == sim.PET_TOUCH_RECENT_S
@@ -1036,7 +1038,7 @@ def test_the_mock_answers_the_same_arithmetic_the_daemon_does():
     # A stand-in daemon that drifts from the real one is worse than no mock:
     # the window would be verified against a contract nothing implements.
     sim = pytest.importorskip("microduck_mcp.sim_server")
-    from microduck_mcp import pet_mock
+    from microduck_mcp.pet import mock as pet_mock
     duck = pet_mock.MockDuck()
     duck.push(0.1, 0.0)
     assert duck.kick_x == pytest.approx(0.1 * pet_map.PET_DRAG_GAIN)
@@ -1059,7 +1061,7 @@ def test_the_mock_answers_the_human_routes_the_same_shape_the_daemon_does():
     # implements. The two new routes are exactly where that would bite —
     # `pet_feed` reads the token-free reply shape and `pet_app` rate-limits
     # against the round trip.
-    from microduck_mcp import pet_mock
+    from microduck_mcp.pet import mock as pet_mock
     srv = pet_mock.start_mock(0)
     try:
         port = srv.server_address[1]
@@ -1101,7 +1103,7 @@ def test_the_mock_answers_the_toy_the_same_shape_the_daemon_does():
     # `target` on a push, and `ball_bbox` going null when the toy leaves the
     # frame — which is precisely the case `pet_app.ball_rect_pt` falls back
     # to arithmetic for.
-    from microduck_mcp import pet_mock
+    from microduck_mcp.pet import mock as pet_mock
     srv = pet_mock.start_mock(0)
     try:
         port = srv.server_address[1]
@@ -1142,7 +1144,7 @@ def test_the_mock_answers_the_pick_up_the_same_shape_the_daemon_does():
     # tears the app's gesture down), a duck that follows the hand rather than
     # teleporting to it, and a `frame_floor_z_m` that starts moving once the
     # duck is off the floor.
-    from microduck_mcp import pet_mock
+    from microduck_mcp.pet import mock as pet_mock
     srv = pet_mock.start_mock(0)
     try:
         port = srv.server_address[1]
@@ -1193,7 +1195,7 @@ def test_the_mock_answers_the_pick_up_the_same_shape_the_daemon_does():
 def test_the_mock_lets_go_when_nobody_is_holding_it():
     # The deadman, which is the whole reason `_gesture_tick` watches
     # `snapshot()["carrying"]` instead of trusting its own mouse state.
-    from microduck_mcp import pet_mock
+    from microduck_mcp.pet import mock as pet_mock
     duck = pet_mock.MockDuck()
     duck.carry_start(0.0, 0.30)
     assert duck._carry_state()["carried"] is True

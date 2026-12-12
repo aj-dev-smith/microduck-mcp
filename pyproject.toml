@@ -46,7 +46,7 @@ Issues = "https://github.com/aj-dev-smith/microduck-mcp/issues"
 duck-sim = "microduck_mcp.sim_server:main"
 duck = "microduck_mcp.client:main"
 duck-mcp = "microduck_mcp.mcp_server:main"
-duck-pet = "microduck_mcp.pet_app:main"
+duck-pet = "microduck_mcp.pet.app:main"
 
 [build-system]
 requires = ["hatchling"]

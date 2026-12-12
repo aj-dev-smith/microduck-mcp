@@ -110,10 +110,10 @@ def main():
     # the screen, not to the run), so without this a badly-placed ledge could
     # only be undone over HTTP.
     # `up`/`down`/`status` are not socket intents — they MANAGE the pair of
-    # processes the socket belongs to (see pet_launcher.py). Their default
+    # processes the socket belongs to (see pet/launcher.py). Their default
     # socket is the pet's own, never DUCK_SIM_SOCKET: standing up the pet
     # must not seize a resident duck's control plane.
-    from . import pet_launcher
+    from .pet import launcher as pet_launcher
     pet.add_argument("action", choices=["up", "down", "status",
                                         "state", "config", "frame", "world"])
     pet_launcher.add_arguments(pet)

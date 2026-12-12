@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from microduck_mcp import pet_launcher
+from microduck_mcp.pet import launcher as pet_launcher
 
 
 class PidfilesForgiveGarbage(unittest.TestCase):
@@ -80,7 +80,8 @@ class RelativeDefaultsFindTheCheckout(unittest.TestCase):
         # This file exists relative to the repo root; resolve from there.
         old = os.getcwd()
         self.addCleanup(os.chdir, old)
-        os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        os.chdir(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))))
         got = pet_launcher._resolve("machines/pet.toml")
         self.assertTrue(os.path.exists(got))
 

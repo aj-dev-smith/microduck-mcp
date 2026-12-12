@@ -265,7 +265,7 @@ PET_AMBIENT_CMDS = ("pet_frame", "pet_state", "pet_sense")
 # guard on it without the grammar learning a second coordinate system.
 #
 # How long a cursor sample stays believable. The app heartbeats at 1 Hz even
-# when the pointer has not moved (pet_map.SENSE_HEARTBEAT_S), so anything
+# when the pointer has not moved (pet.map.SENSE_HEARTBEAT_S), so anything
 # older than two seconds means the app stopped talking — a locked screen, a
 # quit overlay, a pointer that left this display — and the duck should stop
 # acting as though somebody were standing next to it.
@@ -334,7 +334,7 @@ def kick_policies_apply(scene_key: str, has_ball: bool) -> bool:
 # is only the gap that stops a nudged-back ball resting in permanent contact.
 PET_BALL_WALL_PAD_M = 0.02
 # Where a `push` may be aimed. The default is "duck" so every caller written
-# before the toy existed (pet_mock, `duck pet`, every test, mcp_server's
+# before the toy existed (pet.mock, `duck pet`, every test, mcp_server's
 # duck_push) keeps working unchanged.
 PET_PUSH_TARGETS = ("duck", "ball")
 
@@ -356,7 +356,7 @@ PET_PROP_GEOMS = ("pet_hand",)
 # The deadman. An overlay that crashed, was force-quit or lost its connection
 # mid-lift must not leave the duck hanging in the air for the rest of the
 # session, so silence for this long is a release. The app re-states the hand
-# at PET_CARRY_HZ (pet_map.CARRY_HZ, 20 Hz) even when the mouse is not moving,
+# at PET_CARRY_HZ (pet.map.CARRY_HZ, 20 Hz) even when the mouse is not moving,
 # which is what makes silence mean something.
 PET_CARRY_TIMEOUT_S = 1.5
 # How far inside the invisible walls a carried duck may be taken. The walls
@@ -367,7 +367,7 @@ PET_CARRY_WALL_PAD_M = 0.05
 # The floor of the carry, and the ceiling. Below the first the hand is
 # putting the duck down (which is what `end` is for); above the second it has
 # left the screen it lives on. The app overrides `carry_max_z_m` from the
-# actual display height (pet_map.ScreenMap.config_payload).
+# actual display height (pet.map.ScreenMap.config_payload).
 PET_CARRY_MIN_Z_M = 0.05
 PET_CARRY_MAX_Z_M = 0.55
 # How fast the hand chases the pointer, metres per second. A cursor can jump
@@ -2334,7 +2334,7 @@ class DuckSim:
         rises 1:1 with the duck.
 
         Reported to the app as `pet_state.screen.frame_floor_z_m`, which is
-        what `pet_map.window_origin` hangs the window off. Emergent and worth
+        what `pet.map.window_origin` hangs the window off. Emergent and worth
         knowing: a flick UPWARDS now also lifts the frame, so the shove
         gesture stops throwing the duck out of its own picture.
         """
@@ -2534,7 +2534,7 @@ class DuckSim:
     def _handle_pet_touch(self, req: dict) -> dict:
         """A hand was laid on the duck — the gesture that is not a shove.
 
-        The app decides what a gesture WAS (pet_map.classify_release: a click
+        The app decides what a gesture WAS (pet.map.classify_release: a click
         is a poke, a fast finish is a shove, a slow short stroke that ends on
         the animal is this); the sim decides what it MEANS. Nothing here
         reaches qvel, and that is the whole distinction the feature exists to
@@ -2830,7 +2830,7 @@ class DuckSim:
             # teleports the hand onto the trunk's origin and writes a zero
             # relpos, so the weld holds the duck by that one point — and the
             # press landed wherever on the animal the human aimed, because
-            # `pet_app.hit_rect_pt`'s box is the whole silhouette. Driving the
+            # `pet.app.hit_rect_pt`'s box is the whole silhouette. Driving the
             # hand at the raw cursor would therefore SNAP the trunk under the
             # pointer: measured on this scene, a press on the head (z 0.25
             # against a trunk at 0.12) yanks the duck 0.13 m upwards, and a
@@ -2951,7 +2951,7 @@ class DuckSim:
                 # What world z the frame's floor row is showing. 0 for a duck
                 # on the Dock, which is every duck that is not being carried;
                 # above the lift trigger it is how far the WINDOW has to climb
-                # the screen (pet_map.ScreenMap.window_origin).
+                # the screen (pet.map.ScreenMap.window_origin).
                 "frame_floor_z_m": self._pet_lift_m(),
                 "frame_px": p["frame_px"],
             },
@@ -3134,7 +3134,7 @@ class DuckSim:
         if self._pet_cache is not None and self._pet_cache[0] == key:
             png, w, h, bbox, ball_bbox = self._pet_cache[1:]
             # `cached` says where the PNG came from; `alpha` says what the
-            # boxes MEAN, and the app now branches on it (`pet_app.hit_rect_pt`
+            # boxes MEAN, and the app now branches on it (`pet.app.hit_rect_pt`
             # cannot trust a chroma `bbox` to be duck-only). Reporting "cache"
             # there answered the wrong question and hid the one that matters.
             return {**state, "png": png, "width": w, "height": h,
@@ -3201,7 +3201,7 @@ class DuckSim:
         segmentation mask cost nothing extra and two `nonzero` reductions on a
         binary channel are cheaper than the app scanning the PNG it just
         decoded. None when the thing is off frame — the app then falls back to
-        arithmetic (`pet_app.hit_rect_pt` / `ball_rect_pt`).
+        arithmetic (`pet.app.hit_rect_pt` / `ball_rect_pt`).
 
         `ss` folds the supersample down the way `_pet_compose` does, and it
         has to agree with it exactly: a box filter over a binary mask leaves

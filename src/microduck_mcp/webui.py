@@ -242,7 +242,7 @@ def start_web(sim, port: int) -> ThreadingHTTPServer:
 
     class Handler(BaseHTTPRequestHandler):
         # HTTP/1.1, i.e. keep-alive. The pet feed holds ONE connection and
-        # asks for a frame twenty times a second (pet_feed.PetFeed); under the
+        # asks for a frame twenty times a second (pet.feed.PetFeed); under the
         # stdlib default of HTTP/1.0 every one of those was a fresh TCP
         # connect and a fresh ThreadingHTTPServer thread contending with the
         # sim thread for the GIL. Safe because `_send` and `_pet_frame` both
@@ -343,7 +343,7 @@ def start_web(sim, port: int) -> ThreadingHTTPServer:
             (0.075 m of gesture, 0.45 m/s) rolls the 15 g ball about 0.4 m at
             the shipped rolling friction and a full flick crosses the screen
             and meets a wall, which are both the right answers. The app
-            decides which target on the way DOWN (`pet_app.beginDrag_`) and
+            decides which target on the way DOWN (`pet.app.beginDrag_`) and
             never revisits it, the way a scrollbar keeps a drag that leaves
             the scrollbar.
 
