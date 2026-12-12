@@ -31,12 +31,19 @@ microduck_mcp.sim.client), plus the handful that are not intents:
     duck train start <TASK_ID> --smoke       # 64 envs / 5 iters, always first
     duck train start <TASK_ID> --num-envs 4096
     duck train status [session] | duck train stop <session>
+    duck learn start <TASK_ID> --iterations 1000 [--deploy sim|robot]
+    duck learn status [job] | duck learn report [job] | duck learn list
+    duck learn resume <job> | duck learn stop <job>
+    duck learn new-task <Name> --from <TASK_ID>
 
 Every subcommand but `film`, `say`, `chirp` and `train` is a one-shot intent
 over the socket; `film` runs its own headless sim and writes an mp4 (see
 film/film.py), `say`/`chirp` play the duck's voice host-side while streaming
 the beak to the running sim (see voice/voice.py), and `train` drives RL runs on
 the GPU box over ssh (see train/train.py) — it never touches the sim at all.
+`learn` chains train, export, check and evaluate into one resumable job on
+the box, and deploys into the sim only when the policy's layout fits (see
+train/learn.py).
 """
 
 import argparse
@@ -146,7 +153,7 @@ def main():
     # perform it, and train drives the GPU box over ssh — so their flags live
     # next to their implementations.
     from .film import film
-    from .train import train
+    from .train import learn, train
     from .voice import voice
     film.add_arguments(sub.add_parser("film",
                                       help="film an autonomous match to an mp4"))
@@ -156,6 +163,9 @@ def main():
         "chirp", help="play one call from the duck's voice bank"))
     train.add_arguments(sub.add_parser(
         "train", help="launch and read RL runs on the GPU box"))
+    learn.add_arguments(sub.add_parser(
+        "learn", help="teach a new behavior: train, export, check, "
+        "evaluate, deploy — one resumable job"))
     args = p.parse_args()
 
     if args.command == "film":
@@ -166,6 +176,8 @@ def main():
         sys.exit(voice.run_chirp(args))
     if args.command == "train":
         sys.exit(train.run(args))
+    if args.command == "learn":
+        sys.exit(learn.run(args))
     if args.command == "pet" and args.action in ("up", "down", "status"):
         sys.exit(pet_launcher.run(args))
 
