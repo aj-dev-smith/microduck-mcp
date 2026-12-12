@@ -300,7 +300,7 @@ class SpokenMoods(unittest.TestCase):
     def test_the_roster_is_the_voices_own(self):
         # Spelled out here (like MAX_SAY_CHARS) so the grammar needs no audio
         # stack to validate a machine — but it must not drift from the voice.
-        from microduck_mcp.voice import MOODS
+        from microduck_mcp.voice.voice import MOODS
         self.assertEqual(MOOD_NAMES, frozenset(MOODS))
 
     def test_a_mood_with_nothing_to_say_is_refused(self):

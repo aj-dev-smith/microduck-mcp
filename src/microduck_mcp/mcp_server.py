@@ -333,7 +333,7 @@ def duck_say(text: str, voice_bank: str | None = None,
     `sounds` crate (the mood's tag is blended in); without it the voice still
     works, just chirpless. Requires macOS `say`, `ffmpeg` and `afplay` on the
     machine running this MCP server."""
-    from . import voice
+    from .voice import voice
     try:
         ffmpeg = voice.find_ffmpeg()
         wav, traj, duration = voice.render_voice(text, ffmpeg,
@@ -368,7 +368,7 @@ def duck_chirp(tag: str, variant: int = 0,
     default the first). voice_bank: the directory of wavs rendered by the
     microduck `sounds` crate; defaults to $DUCK_VOICE_BANK. Requires `afplay`
     on the machine running this MCP server."""
-    from . import voice
+    from .voice import voice
     bank = voice_bank or os.environ.get("DUCK_VOICE_BANK")
     try:
         wav, traj = voice.chirp_render(bank, tag, variant)

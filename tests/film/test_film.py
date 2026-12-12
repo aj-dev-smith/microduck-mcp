@@ -268,7 +268,7 @@ class TheScript(unittest.TestCase):
         return p.parse_args(argv)
 
     def test_zero_config_uses_the_shipped_lines(self):
-        from microduck_mcp import soundtrack
+        from microduck_mcp.voice import soundtrack
         self.assertEqual(film.script_lines(self.args()),
                          soundtrack.DEFAULT_LINES)
 
@@ -310,7 +310,7 @@ class ASilentFilm(unittest.TestCase):
         self.shoot().dub("/nonexistent/film.mp4", [], [], 10)
 
     def test_a_failed_dub_leaves_the_film_alone(self):
-        from microduck_mcp import soundtrack
+        from microduck_mcp.voice import soundtrack
         kit = object.__new__(soundtrack.SoundKit)
         kit.lines, kit.voicings = dict(soundtrack.DEFAULT_LINES), {}
         kit.wheee, kit.chirp = None, np.ones(10, dtype=np.float32)

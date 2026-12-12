@@ -118,7 +118,7 @@ def _soundtrack():
     sound is also strictly optional to filming, which is the shape a lazy
     import is for.
     """
-    from .. import soundtrack
+    from ..voice import soundtrack
     return soundtrack
 
 

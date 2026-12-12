@@ -1197,7 +1197,7 @@ class DuckSim:
         """
         if self._say_owns_mouth():
             return f"{tag} skipped: the duck is already talking"
-        from . import voice
+        from .voice import voice
         try:
             path = voice.bank_wav_path(self.voice_bank, tag)
         except voice.VoiceError as e:
@@ -3432,7 +3432,7 @@ def main():
         print(f"note: no emote directory at {sim.emotes.dir} — the duck has "
               f"no body language this session (--emotes DIR)")
     if not args.no_voice:
-        from . import voice
+        from .voice import voice
         sim.voice = voice.SayPlayer.available(bank_dir=args.voice_bank)
     stop = threading.Event()
     server = serve_socket(sim, args.socket, stop)

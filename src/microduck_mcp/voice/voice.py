@@ -50,7 +50,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .film.film import FilmError, find_ffmpeg
+from ..film.film import FilmError, find_ffmpeg
 
 SR = 48000
 
@@ -420,7 +420,7 @@ def perform(wav_path: str, traj: np.ndarray, annotation: dict,
     reserved for goals the duck actually scored), which is why its reply is
     read rather than merely drained: a refused sound is not played.
     """
-    from .client import DEFAULT_SOCKET
+    from ..client import DEFAULT_SOCKET
     import json
     import socket as socketlib
 

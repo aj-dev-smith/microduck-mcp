@@ -20,10 +20,10 @@ from contextlib import redirect_stderr
 
 import numpy as np
 
-from microduck_mcp import voice
+from microduck_mcp.voice import voice
 from microduck_mcp.sim_server import (MOUTH_HINGE_POS, MOUTH_MAX_RAD,
                                       mouth_pose)
-from microduck_mcp.voice import (ENV_RATE, GRAIN_GAIN, MOODS, MOUTH_RATE_HZ,
+from microduck_mcp.voice.voice import (ENV_RATE, GRAIN_GAIN, MOODS, MOUTH_RATE_HZ,
                                  SR, VoiceError, blend_chirps, envelope,
                                  load_grain, load_wav48, modulation_chain,
                                  mouth_trajectory, resolve_mood, save_wav48,
