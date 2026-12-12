@@ -38,6 +38,7 @@ import numpy as np
 
 from .emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
 from .machine import Machine, MachineError
+from .paths import CHECKOUT_ROOT, PACKAGE_DIR
 
 # Nm/A for the Dynamixel XL330 (BAM m6 model). Used for the firmware
 # current-limit -> torque clamp when the `bam` package is not installed.
@@ -420,11 +421,10 @@ def local_scenes_dir() -> str:
     env = os.environ.get("DUCK_SCENES")
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    here = os.path.dirname(os.path.abspath(__file__))  # src/microduck_mcp
-    packaged = os.path.join(here, "scenes")
+    packaged = os.path.join(PACKAGE_DIR, "scenes")
     if os.path.isdir(packaged):
         return packaged
-    repo = os.path.abspath(os.path.join(here, os.pardir, os.pardir, "scenes"))
+    repo = os.path.join(CHECKOUT_ROOT, "scenes")
     if os.path.isdir(repo):
         return repo
     return os.path.abspath("scenes")

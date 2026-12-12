@@ -35,6 +35,7 @@ import sys
 import time
 
 from . import client
+from .paths import CHECKOUT_ROOT
 
 PET_SOCKET = "/tmp/duck-pet.sock"
 PET_PORT = 8410
@@ -152,7 +153,7 @@ def _resolve(path, must_exist=True):
     The documented workspace layout puts microduck_rl and the policies one
     directory above the repo, so the defaults are ../-relative — which only
     works when `duck pet up` is typed from microduck-mcp/. Falling back to
-    the checkout root (two levels above this file) makes the same defaults
+    the checkout root (paths.CHECKOUT_ROOT) makes the same defaults
     work from anywhere, without hardcoding anyone's home directory.
     """
     if os.path.isabs(path):
@@ -160,9 +161,7 @@ def _resolve(path, must_exist=True):
     cwd_try = os.path.abspath(path)
     if os.path.exists(cwd_try) or not must_exist:
         return cwd_try
-    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
-    repo_try = os.path.abspath(os.path.join(repo_root, path))
+    repo_try = os.path.abspath(os.path.join(CHECKOUT_ROOT, path))
     if os.path.exists(repo_try):
         return repo_try
     return cwd_try

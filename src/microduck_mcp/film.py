@@ -47,6 +47,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import sim_server as ss
+from .paths import CHECKOUT_ROOT
 
 W, H = 960, 540
 PIP_W, PIP_H = 264, 198
@@ -619,9 +620,7 @@ def resolve_machine(path: str) -> str:
     so `duck film` works from anywhere without spelling out machines/."""
     if os.path.isfile(path):
         return os.path.abspath(path)
-    repo_relative = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(
-            os.path.abspath(__file__)))), path)
+    repo_relative = os.path.join(CHECKOUT_ROOT, path)
     if os.path.isfile(repo_relative):
         return repo_relative
     raise FilmError(f"machine not found: {path} (looked in the working "
