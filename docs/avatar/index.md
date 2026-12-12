@@ -1,10 +1,9 @@
 # Avatar
 
-!!! wip "In progress"
-    The avatar layer is being built now. This section describes its design and
-    the parts that exist in code today (the contract and the sim body); pages
-    marked <span class="duck-wip">in progress</span> are placeholders the author
-    will fill in as the pieces land.
+!!! tip "Quick start"
+    `duck-sim --web 0 &`, then `duck-avatar --body sim`, then from an agent
+    with the `duck-mcp` server: `avatar_attach`, `avatar_observe(frame=True)`,
+    `avatar_act(...)`, `avatar_say(...)`. See [Stepping in](daemon.md).
 
 Everything else on this site drives *the simulator*. The avatar layer is about
 something larger: letting an agent **inhabit the duck** — whichever duck — with
@@ -39,12 +38,12 @@ flowchart TB
 
 | Piece | Role | Status |
 |---|---|---|
-| [The Body contract](contract.md) | The protocol and types every layer speaks: channels, state, frames, what was heard | In code |
-| [Sim body](sim-body.md) | `DuckSimBody` — `duck-sim` behind the contract | In code, work in progress |
-| [Robot body](robot-body.md) | `RobotdBody` — `robotd` on the real duck, locally or over ssh | <span class="duck-wip">in progress</span> |
-| Host media | `Ear` (audio in) and `Speaker` (audio out) on the host | <span class="duck-wip">in progress</span> |
-| [Safety](safety.md) | The lease, the safety envelope, the deadman, the event journal | Envelope in code; lease <span class="duck-wip">in progress</span> |
-| `duck-avatar` | The long-running daemon agents attach to | <span class="duck-wip">in progress</span> |
+| [The Body contract](contract.md) | The protocol and types every layer speaks: channels, state, frames, what was heard | In code, tested |
+| [Sim body](sim-body.md) | `DuckSimBody`: `duck-sim` behind the contract | In code, run end to end against a live sim |
+| [Robot body](robot-body.md) | `RobotdBody`: `robotd` on the real duck, locally or over ssh | In code, tested against a fake robotd; unverified on hardware |
+| [Host media](media.md) | The duck's voice on the host speaker with the beak in sync; ears from a file or the host microphone | In code, tested |
+| [Safety](safety.md) | The lease, the safety envelope, bounded moves, fall stops, the event journal | In code, tested |
+| [`duck-avatar` and the tools](daemon.md) | The daemon agents attach to, the `avatar_*` MCP tools and `duck avatar` | In code, tested |
 
 ## Design principles
 

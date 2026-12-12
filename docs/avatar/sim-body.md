@@ -6,10 +6,16 @@
 something the CLI and the MCP server can do too — it just says it in the
 contract's vocabulary.
 
-!!! wip "In progress"
-    `DuckSimBody` exists in code and is the reference body, but it is not yet
-    wired to a daemon or exposed through its own tools. Details below describe
-    the code as it stands.
+`duck-avatar --body sim` serves it to agents; see [Stepping in](daemon.md).
+
+!!! warning "The walking policy on hand needs a firm push"
+    With the alpha walking policy in `microduck/policies`, the sim duck barely
+    moves for `vx` below about 0.25 m/s: it switches to walking and marks time.
+    At 0.30 m/s it walks about 0.3 m in 4 s, drifting left and yawing. That is
+    the policy, not the avatar layer (`duck drive 0.15` does the same). A
+    policy trained with `duck learn` and loaded with
+    [`duck policy`](../guides/policies.md) is the fix; until then, agents in
+    the sim should walk at 0.3 m/s.
 
 ## Opening it
 

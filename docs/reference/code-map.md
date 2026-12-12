@@ -63,6 +63,10 @@ module, not an entry point.
 | Concern | Where |
 |---|---|
 | `duck train` and the `duck_train_*` tools | `train/train.py` |
+| [`duck learn`](../training-pipeline/index.md): jobs, stages, the `duck_learn_*` tools | `train/learn.py` |
+| What runs on the box for a learn job | `train/learn_box.py` |
+| `duck learn new-task` scaffolding | `train/learn_scaffold.py` |
+| Where box scripts run: ssh, or locally as a stand-in box | `train/executor.py` |
 | The duck-cam viewer on the GPU box | `scripts/box/` |
 
 ## Desktop pet
@@ -82,7 +86,12 @@ module, not an entry point.
 | [The Body contract](../avatar/contract.md), safety envelope | `avatar/contract.py` |
 | `open_body` spec strings | `avatar/bodies/__init__.py` |
 | [Sim body](../avatar/sim-body.md) | `avatar/bodies/duck_sim.py` |
-| Robot body, host media, session, daemon | planned — not yet in the tree |
+| [Robot body](../avatar/robot-body.md) | `avatar/bodies/robotd.py` |
+| [Host media](../avatar/media.md): speaker, ears, segmenter | `avatar/media.py` |
+| Leases, bounded moves, events, journal | `avatar/session.py` |
+| [`duck-avatar`](../avatar/daemon.md) and its socket client | `avatar/daemon.py`, `avatar/client.py` |
+| The `avatar_*` MCP tools | `avatar/mcp_tools.py` |
+| `duck avatar` | `avatar/cli.py` |
 
 ## Docs and tests
 

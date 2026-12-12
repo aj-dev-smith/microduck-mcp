@@ -32,6 +32,17 @@ MCP client (Claude, ...)   duck CLI (humans / scripts)   browser: AX debug page
                           microduck_rl's PolicyInference)
 ```
 
+**Step into the duck.** `duck-avatar` serves one body, the sim or the real
+robot over ssh, behind one contract: camera, host speech with a moving beak,
+ears, and leased, bounded motion. An agent drives it with the `avatar_*` tools
+(`avatar_attach`, `avatar_observe`, `avatar_act`, `avatar_say`), and the same
+session works on hardware. See the
+[avatar docs](https://aj-dev-smith.github.io/microduck-mcp/avatar/).
+
+**Teach it something new.** `duck learn start` trains, exports, checks,
+evaluates and deploys a new behavior on the GPU box in one job. See the
+[training pipeline](https://aj-dev-smith.github.io/microduck-mcp/training-pipeline/).
+
 Design rationale (tools vs resources, structured output, error semantics) is
 documented in [docs/architecture/design-notes.md](docs/architecture/design-notes.md).
 The code layout, how to run the tests, and the conventions the code keeps

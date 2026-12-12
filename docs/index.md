@@ -83,8 +83,9 @@ same tools when the duck arrives.
 
     ---
 
-    The avatar layer puts camera, mic, speaker and motion behind one `Body`
-    contract, so an agent can inhabit the sim today and the robot tomorrow.
+    `duck-avatar` puts camera, voice, ears and motion behind one `Body`
+    contract, so an agent steps into the sim today and the robot tomorrow
+    with the same `avatar_*` tools.
 
     [:octicons-arrow-right-24: Avatar](avatar/index.md)
 

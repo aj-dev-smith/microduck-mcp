@@ -21,8 +21,13 @@ src/microduck_mcp/
   voice/             voice.py (duck say / duck chirp) and soundtrack.py
   film/              film.py (duck film)
   pet/               the desktop pet (duck-pet): app, feed, map, mock, launcher
-  train/             train.py (RL runs on the GPU box) and judge.py
-  avatar/            body contract, work in progress
+  train/             train.py (RL runs on the GPU box), judge.py, and the
+                     one-command learn job: learn.py, learn_box.py,
+                     learn_scaffold.py, executor.py
+  avatar/            the avatar layer: contract.py (the Body protocol),
+                     bodies/ (sim and robotd), media.py (voice, ears),
+                     session.py (leases, events), daemon.py (duck-avatar),
+                     client.py, mcp_tools.py (avatar_*), cli.py (duck avatar)
 machines/  emotes/   behavior as data, hot-reloaded by the running sim
 scenes/              MJCF templates bound to a microduck_rl clone at load
 tests/<area>/        offline tests, mirroring src/microduck_mcp/<area>/

@@ -15,6 +15,10 @@ the flag wins when both are given.
 | `DUCK_FFMPEG` | `duck film` (`--ffmpeg`) | `ffmpeg` on `PATH` | The ffmpeg binary to encode with |
 | `DUCK_TRAIN_HOST` | `duck train`, `duck_train_*` | `duck-4090-wsl` | ssh host alias for the GPU box |
 | `DUCK_TRAIN_VIA_WSL` | `duck train`, `duck_train_*` | off | Any value but empty, `0` or `false`: hop into `wsl -d Ubuntu` on a Windows host |
+| `DUCK_LEARN_HOME` | `duck learn`, `duck_learn_*` | `~/.microduck/learn` | Where learn jobs keep their local mirror |
+| `DUCK_AVATAR_SOCKET` | `duck-avatar` (`--socket`), `duck avatar`, `avatar_*` tools | `~/.microduck/avatar.sock` | The avatar daemon's socket |
+| `DUCK_AVATAR_BODY` | `duck-avatar` (`--body`) | `sim` | Which body the daemon opens |
+| `DUCK_WHISPER_MODEL` | `duck-avatar --transcribe` | `base.en` | faster-whisper model for speech-to-text |
 | `GEMINI_API_KEY` | `duck_review_rollout` | none | Required for [clip judging](../guides/judging.md) |
 
 ## Fixed paths (not configurable by environment)
@@ -24,4 +28,5 @@ the flag wins when both are given.
 | `/tmp/duck-pet.sock` | The [desktop pet](../guides/desktop-pet.md)'s own sim socket, kept apart from the dev sim's |
 | port `8410` | The pet's AX page (the dev sim's defaults to `8400`, `duck-sim --web`) |
 | `~/.microduck/pet/` | The pet launcher's pidfiles and logs |
+| `~/.microduck/avatar/` | The avatar daemon's journal (`journal.jsonl`) and saved frames |
 | `<tmp>/microduck-frames` | Camera frames (`duck-sim --frames-dir` changes it) |

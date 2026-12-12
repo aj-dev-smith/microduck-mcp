@@ -314,10 +314,9 @@ passes them on unchanged.
 The body clamps every twist and head target to the contract's
 [`LIMITS`](safety.md#the-safety-envelope) before sending. robotd applies its
 own limits on top (joint clamps, the fall reflex, the impact guard), and
-`move.limited_by` names any that bit. One known mismatch: `LIMITS` allows
-`wz` up to 1.5 rad/s, while the pad's default limit is 1.0 rad/s, and robotd
-does not bound `robot.move` from other clients. Until that has been tried on
-the floor, drive with smaller turn rates than the envelope allows.
+`move.limited_by` names any that bit. `LIMITS` caps `wz` at 1.0 rad/s, the
+pad's own default turn limit, because robotd does not bound `robot.move` from
+other clients.
 
 ## Testing without a robot
 

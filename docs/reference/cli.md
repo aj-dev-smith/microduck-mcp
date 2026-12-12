@@ -20,12 +20,12 @@ Four programs are installed with the package:
 
 ```text
 usage: duck [-h] [--socket SOCKET]
-            {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn} ...
+            {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn,avatar} ...
 
 Microduck sim client
 
 positional arguments:
-  {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn}
+  {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn,avatar}
     mouth               set the beak opening
     pet                 the desktop pet's view of the world
     emote               play an authored gesture
@@ -34,6 +34,8 @@ positional arguments:
     chirp               play one call from the duck's voice bank
     train               launch and read RL runs on the GPU box
     learn               train, export, check and deploy a new behavior in one job
+    avatar              the avatar daemon: status, speak into its ear, follow its
+                        events
 
 options:
   -h, --help            show this help message and exit
@@ -60,6 +62,7 @@ options:
 | [`duck chirp`](#duck-chirp) | Play one call from the duck's voice bank. |
 | [`duck train`](#duck-train) | Launch and read RL runs on the GPU box. |
 | [`duck learn`](#duck-learn) | Train, export, check and deploy a new behavior in one job. |
+| [`duck avatar`](#duck-avatar) | The avatar daemon: status, speak into its ear, follow its. |
 
 ### `duck ping` { #duck-ping }
 
@@ -445,6 +448,25 @@ options:
   --poll-s POLL_S       --wait: seconds between status reads
   --remote              list: also list the jobs on the box
   --dry-run             start/new-task: print the scripts, send nothing
+```
+
+### `duck avatar` { #duck-avatar }
+
+The avatar daemon: status, speak into its ear, follow its.
+
+```text
+usage: duck avatar [-h] [--socket SOCKET] {status,hear,watch} ...
+
+positional arguments:
+  {status,hear,watch}
+    status             who holds the duck, body, channels, state
+    hear               speak into the duck's ear (--ear inject)
+    watch              follow the event journal
+
+options:
+  -h, --help           show this help message and exit
+  --socket SOCKET      duck-avatar's socket (default
+                       /home/duck/.microduck/avatar.sock)
 ```
 
 ## `duck-sim` { #program-duck-sim }

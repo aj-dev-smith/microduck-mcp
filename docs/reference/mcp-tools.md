@@ -2,7 +2,7 @@
 
 # MCP tool reference
 
-`duck-mcp` serves **27 tools**. This page is the server's own `tools/list` reply, rendered: names, titles, annotations, descriptions and schemas are exactly what an MCP client — and so the model — receives.
+`duck-mcp` serves **33 tools**. This page is the server's own `tools/list` reply, rendered: names, titles, annotations, descriptions and schemas are exactly what an MCP client — and so the model — receives.
 
 !!! info "Descriptions are the agent's manual"
     Each description below is verbatim. They are written for the model driving the duck, so they carry operating advice (speeds the gait actually tracks, how long a kick needs) rather than API prose. The [guides](../guides/index.md) explain the same tools for humans.
@@ -36,6 +36,12 @@
 | [`duck_learn_list`](#duck_learn_list) | List learn jobs | `read-only` |
 | [`duck_learn_new_task`](#duck_learn_new_task) | Scaffold a new task | `open-world` |
 | [`duck_reset`](#duck_reset) | Reset the sim | `destructive` · `idempotent` |
+| [`avatar_attach`](#avatar_attach) | Step into the duck | `open-world` |
+| [`avatar_observe`](#avatar_observe) | Sense through the duck | `read-only` |
+| [`avatar_act`](#avatar_act) | Move the duck | `open-world` |
+| [`avatar_say`](#avatar_say) | Speak as the duck | `open-world` |
+| [`avatar_detach`](#avatar_detach) | Step out of the duck | `open-world` |
+| [`avatar_status`](#avatar_status) | Avatar status | `read-only` |
 
 Hints are the MCP tool annotations: `read-only` never changes the sim, `destructive` ends something (an episode, a training run), `idempotent` is safe to repeat, and `open-world` reaches beyond this machine (the GPU box over ssh).
 
@@ -516,6 +522,93 @@ Reset the sim: duck back to the origin in its default standing pose, ball back t
 
 **Returns:** [DuckState](#duckstate) (structured output).
 
+## `avatar_attach` { #avatar_attach }
+
+**Step into the duck** · hints: `open-world`
+
+Inhabit Microduck — the sim or the real robot, whichever duck-avatar is serving. Returns what this body can do (channels: move, head, mouth, skills, sound_bank, camera, speaker, mic, hearing, ...), its skill list, the motion limits, and its state. Holding the duck is a lease (default 20 s) renewed by every avatar_\* call; if you go quiet the duck stops by itself. takeover=True evicts another agent. Then loop on avatar_observe / avatar_act / avatar_say, and avatar_detach when done.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `agent` | string | `"claude"` |
+| `takeover` | boolean | `false` |
+| `ttl_s` | number \| null | `null` |
+
+**Returns:** content blocks only, no structured output schema.
+
+## `avatar_observe` { #avatar_observe }
+
+**Sense through the duck** · hints: `read-only`
+
+What happened since your last observe: events (heard speech with text when a transcriber runs, sounds, petting, falls, a human taking the controls, a move finishing, skills, your own speech), plus the current body state. wait_s (up to 60) blocks until something happens — use it to idle cheaply while staying attached. frame=True adds the duck's own camera image ("head"; the sim also renders third-person views).
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `wait_s` | number | `0.0` |
+| `frame` | boolean | `false` |
+| `view` | `"head"` \| `"follow"` \| `"front"` \| `"side"` \| `"top"` | `"head"` |
+
+**Returns:** content blocks only, no structured output schema.
+
+## `avatar_act` { #avatar_act }
+
+**Move the duck** · hints: `open-world`
+
+Any mix of intents in one call, applied in order: stop, head, mouth, move, skill, sound. Motion always carries a duration and ends on its own. Out-of-range values are clamped and reported under `clamped`; a channel the body lacks is reported under `errors` rather than failing the whole call. skill: one of the names avatar_attach listed (tricks like sit, roulade, kick_left, or emotes). sound: a call from the duck's bank (greet, inquire, chirp, coo, peck, alarm, bwep; wheee only after a goal).
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `move` | [Move](#move) \| null | `null` |
+| `head` | [Head](#head) \| null | `null` |
+| `mouth` | number \| null | `null` |
+| `skill` | string \| null | `null` |
+| `sound` | string \| null | `null` |
+| `stop` | boolean | `false` |
+
+**Returns:** content blocks only, no structured output schema.
+
+## `avatar_say` { #avatar_say }
+
+**Speak as the duck** · hints: `open-world`
+
+Say something in the duck's voice, with the beak moving in sync. Speech plays on the host machine's speaker (neither the sim nor the robot can play arbitrary audio yet). Returns the duration; block=True waits until it is finished. Your own speech is not reported back to you as heard.
+
+**Parameters**
+
+| Name | Type | Default |
+|---|---|---|
+| `text` | string | **required** |
+| `mood` | `"neutral"` \| `"excited"` \| `"sad"` \| `"alarmed"` \| `"smug"` | `"neutral"` |
+| `block` | boolean | `false` |
+
+**Returns:** content blocks only, no structured output schema.
+
+## `avatar_detach` { #avatar_detach }
+
+**Step out of the duck** · hints: `open-world`
+
+Release the duck: motion stops and the lease ends.
+
+**Parameters:** none.
+
+**Returns:** content blocks only, no structured output schema.
+
+## `avatar_status` { #avatar_status }
+
+**Avatar status** · hints: `read-only`
+
+Who holds the duck, which body it is, its channels and state. Needs no lease.
+
+**Parameters:** none.
+
+**Returns:** content blocks only, no structured output schema.
+
 ## Result types { #result-types }
 
 The structured shapes the tools accept and return. `DuckState` allows extra keys, so the sim can report more than is listed (for example `goal`, `machine`).
@@ -598,6 +691,15 @@ What the head camera saw of the GOAL (pitch scene only) — fake mediad part 2. 
 | `age_s` | number | yes | Sim seconds since the goal was last seen |
 | `est_bearing_deg` | number \| null |  | Dead-reckoned bearing to the remembered goal, trunk yaw frame — live every tick once the goal has been sighted, even with the goal out of frame. Null until first sighted. |
 | `est_distance_m` | number \| null |  | Dead-reckoned range to the remembered goal, meters; null until a ranged sighting has happened. |
+
+### `Head` { #head }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `neck_pitch` | number |  |  |
+| `head_pitch` | number |  | + looks down (rad) |
+| `head_yaw` | number |  | + looks left (rad) |
+| `head_roll` | number |  |  |
 
 ### `LearnList` { #learnlist }
 
@@ -707,6 +809,15 @@ What the head camera saw of the GOAL (pitch scene only) — fake mediad part 2. 
 | `wake` | object \| null |  | The wake pack (action='wait' or a blocking arm/force): reason, node, the transition that fired (via), a digest snapshot, the recent event tail. `resolved` is non-null if the machine's deadline default already ran before anyone listened — the body answered itself. |
 | `no_wake` | boolean \| null |  | True: block_s elapsed with nothing to report — wait again to keep listening |
 | `waited_s` | number \| null |  |  |
+
+### `Move` { #move }
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `vx` | number |  | forward m/s (-0.15..0.30) |
+| `vy` | number |  | leftward m/s (-0.15..0.15) |
+| `wz` | number |  | turn rate rad/s, + is left (-1..1) |
+| `duration_s` | number |  | how long, then it stops by itself (max 5 s); send again to keep going |
 
 ### `PolicyResult` { #policyresult }
 

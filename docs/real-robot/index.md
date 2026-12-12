@@ -193,8 +193,7 @@ Leash on, hand near the switch. Each step is one call, then a look at
       1 s `body.stop()`. `state().velocity` shows 0.1 while moving and 0
       after. `extra["limited_by"]` is empty while moving.
 - [ ] **Turn in place.** `body.move(0, 0, 0.3)` for 1 s, then `stop()`.
-      Keep `wz` at or below the pad's own 1.0 rad/s, even though the
-      envelope allows 1.5 (an open question).
+      The envelope caps `wz` at 1.0 rad/s, the pad's own limit.
 - [ ] **The deadman, for real.** Start a move from a separate Python
       process and `kill -9` it. The robot must stop within about 0.5 s
       (`[safety] deadman_ms`, default 500). `robotctl monitor --json` shows
@@ -344,6 +343,38 @@ Options for closing the gap, roughly in order of effort (all
    it to clash with robotd's own use of the codec. Fine for an experiment,
    not for a product.
 
+## 11. Step in as the avatar
+
+Everything above drives `RobotdBody` from a Python prompt. This step puts
+the [avatar daemon](../avatar/daemon.md) in front of it, so an agent drives
+the robot with the same `avatar_*` tools it uses on the sim.
+
+- [ ] On the host, with the duck on its stand or the leash:
+
+    ```bash
+    duck-avatar --body robot+ssh://microduck@192.168.1.42 --ear mic
+    ```
+
+    It prints the body and its channels. `--ear mic` listens on the host's
+    microphone; speech plays on the host's speaker.
+
+- [ ] `duck avatar status` (or the `avatar_status` tool) shows the robot
+      body, `held_by` empty, and `upright` true.
+- [ ] From an agent: `avatar_attach`, then `avatar_observe(frame=True)`.
+      The picture is the room.
+- [ ] `avatar_act(head={"head_yaw": 0.3})`, then a one-second
+      `avatar_act(move={"vx": 0.1, "duration_s": 1})`. The robot stops by
+      itself after a second.
+- [ ] `avatar_say("hello")`: the host speaks and the beak moves with it.
+- [ ] **The lease, for real.** Attach, start a 5 s move, then kill the
+      agent's client. The daemon stops the robot when the move ends, and
+      the lease runs out 20 s later (`lease_expired` in the journal,
+      `~/.microduck/avatar/journal.jsonl`).
+- [ ] Kill `duck-avatar` itself mid-move. robotd's deadman stops the robot
+      within about 0.5 s.
+- [ ] Switch the pad on while an agent holds the duck. The agent gets a
+      `controller` event naming `padd`, and the robot obeys the pad.
+
 ## Before an agent drives unattended
 
 Do not leave an agent alone with the robot until every box here is ticked
@@ -359,9 +390,8 @@ on the real unit:
 - [ ] Autonomy is off, and `close()` puts it back as it was.
 - [ ] A fall is detected (`upright` false) and the agent's loop reacts by
       stopping, not by pushing on.
-- [ ] Speed limits are agreed: the envelope's `wz` limit (1.5 rad/s) is
-      above the pad's (1.0). Either lower it for the robot or confirm 1.5 is
-      safe on your floor.
+- [ ] Speed limits are agreed: the envelope's `wz` limit (1.0 rad/s, the
+      pad's own) and `vx` up to 0.30 m/s are safe on your floor.
 - [ ] The area is bounded: no stairs, no table edges, nothing it can walk
       off or into. Odometry drifts, so geofence in the real world, not in
       `position_m`.
@@ -381,7 +411,6 @@ Write the answer next to each, with the date:
 - What is `[safety] deadman_ms` on this unit?
 - Is `joints[9]` the absolute mouth angle, so the 0..1 mapping is right?
 - What `rotate` does mediad report on this board, and are frames upright?
-- Is `wz` 1.5 rad/s safe, or should the robot body clamp to the pad's 1.0?
 - How reliable are the hearing counters in a normal room?
 - Are hello client names unique? Two agents both called `avatar` would not
   yield to each other, so give each its own `client=`.
