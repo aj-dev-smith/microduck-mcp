@@ -2,7 +2,7 @@
 
 import pytest
 
-from microduck_mcp import judge
+from microduck_mcp.train import judge
 
 
 def test_step_of_reads_mjlab_names():

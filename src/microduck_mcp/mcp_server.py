@@ -733,7 +733,7 @@ def _train(verb: str, **kwargs) -> dict[str, Any]:
     The import is deferred so a client that never trains anything never pays
     for it, exactly as duck_say defers the voice.
     """
-    from . import train
+    from .train import train
     try:
         return getattr(train, verb)(**kwargs)
     except train.TrainError as e:
@@ -843,7 +843,7 @@ def duck_review_rollout(task: str, match: str | None = None,
     physics-surfing).
 
     Needs GEMINI_API_KEY in the environment (free tier is plenty)."""
-    from . import judge, train
+    from .train import judge, train
     try:
         return RolloutVerdict(**judge.latest(task, match=match,
                                              watch_for=watch_for))

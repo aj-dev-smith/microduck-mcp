@@ -16,7 +16,7 @@ a faked box, because the alternative is asserting it against a real one.
 import unittest
 from unittest import mock
 
-from microduck_mcp import train
+from microduck_mcp.train import train
 
 
 # --------------------------------------------------------------------------
