@@ -34,6 +34,8 @@ MCP client (Claude, ...)   duck CLI (humans / scripts)   browser: AX debug page
 
 Design rationale (tools vs resources, structured output, error semantics) is
 documented in [docs/mcp-design-notes.md](docs/mcp-design-notes.md).
+The code layout, how to run the tests, and the conventions the code keeps
+are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Setup
 
