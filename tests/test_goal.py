@@ -13,7 +13,7 @@ from collections import deque
 import mujoco
 import numpy as np
 
-from microduck_mcp.machine import GUARD_PATHS
+from microduck_mcp.behavior.machine import GUARD_PATHS
 from microduck_mcp.sim_server import (BALL_RADIUS_M, GOAL_GEOM_NAMES,
                                       GOAL_HALF_WIDTH_Y, GOAL_HEIGHT_Z,
                                       GOAL_LINE_X, GOAL_NET_BACK_X,

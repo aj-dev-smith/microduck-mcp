@@ -8,11 +8,11 @@ from collections import deque
 
 import numpy as np
 
-from microduck_mcp.machine import (
+from microduck_mcp.behavior.machine import (
     GUARD_PATHS, MOOD_NAMES, GuardError, Machine, MachineError, compile_guard)
 from microduck_mcp.sim_server import DuckSim
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 class GuardGrammar(unittest.TestCase):

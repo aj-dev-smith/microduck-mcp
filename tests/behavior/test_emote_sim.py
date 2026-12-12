@@ -14,11 +14,11 @@ from collections import deque
 
 import numpy as np
 
-from microduck_mcp.emote import EmoteLibrary
-from microduck_mcp.machine import Machine
+from microduck_mcp.behavior.emote import EmoteLibrary
+from microduck_mcp.behavior.machine import Machine
 from microduck_mcp.sim_server import CONTROL_HZ, DuckSim
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EMOTES = os.path.join(REPO, "emotes")
 
 

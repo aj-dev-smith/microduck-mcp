@@ -1504,7 +1504,7 @@ class Human(unittest.TestCase):
 
     def sim(self, x=0.0, emotes=True):
         import types
-        from microduck_mcp.emote import EmoteLibrary
+        from microduck_mcp.behavior.emote import EmoteLibrary
         sim = DuckSim.__new__(DuckSim)
         sim.pet = sim._pet_default_config()
         sim.pet_scene = True
@@ -1726,7 +1726,7 @@ class Human(unittest.TestCase):
     # ----- what the machine reads, and what a reset does to it -----
 
     def test_the_sensed_paths_are_all_in_the_grammar(self):
-        from microduck_mcp.machine import GUARD_PATHS, compile_guard
+        from microduck_mcp.behavior.machine import GUARD_PATHS, compile_guard
         for path in ("cursor.present", "cursor.x_m", "cursor.z_m",
                      "cursor.dx_m", "cursor.dist_m", "cursor.age_s",
                      "cursor.near_floor", "cursor.speed_mps",

@@ -36,8 +36,8 @@ from collections import deque
 import mujoco
 import numpy as np
 
-from .emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
-from .machine import Machine, MachineError
+from .behavior.emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
+from .behavior.machine import Machine, MachineError
 from .paths import CHECKOUT_ROOT, PACKAGE_DIR
 
 # Nm/A for the Dynamixel XL330 (BAM m6 model). Used for the firmware
