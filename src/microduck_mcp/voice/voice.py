@@ -186,18 +186,43 @@ def save_wav48(path: str, x: np.ndarray):
 # ---------- the render pipeline ----------
 
 def find_say() -> str:
-    """The TTS boundary. macOS `say` for now; swap here for Piper et al."""
-    path = shutil.which("say")
+    """The TTS boundary: macOS `say`, else espeak-ng on Linux.
+
+    The duck's character lives in the modulation, grains and beak that come
+    after this stage, so any plain speech engine will do here. espeak-ng is
+    the fallback because it is one apt package on every Linux host this
+    harness runs on (the GPU box, a robot's companion machine, CI).
+    """
+    path = shutil.which("say") or shutil.which("espeak-ng")
     if path is None:
         raise VoiceError(
-            "no `say` binary — the TTS stage currently uses macOS text-to-"
-            "speech. On another OS, render a wav elsewhere or wire in a TTS "
-            "engine at voice.find_say/tts_render.")
+            "no text-to-speech engine — the TTS stage uses macOS `say`, or "
+            "`espeak-ng` on Linux (apt install espeak-ng). Or render a wav "
+            "elsewhere and wire it in at voice.find_say/tts_render.")
     return path
 
 
 def tts_render(text: str, out_path: str, voice: str = DEFAULT_TTS_VOICE):
-    subprocess.run([find_say(), "-v", voice, "-o", out_path, text], check=True)
+    engine = find_say()
+    if os.path.basename(engine) == "say":
+        subprocess.run([engine, "-v", voice, "-o", out_path, text], check=True)
+    else:
+        # espeak-ng writes a wav whatever the file is called; ffmpeg probes
+        # the content, so the stage after this one does not care.
+        subprocess.run([engine, "-v", "en-us", "-w", out_path, text],
+                       check=True)
+
+
+def find_player() -> list[str] | None:
+    """argv prefix that plays a wav on this host's speaker, or None."""
+    if shutil.which("afplay"):
+        return ["afplay"]
+    if shutil.which("ffplay"):
+        return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]
+    for name in ("paplay", "aplay"):
+        if shutil.which(name):
+            return [name]
+    return None
 
 
 def modulation_chain(mood: Mood = NEUTRAL) -> str:
@@ -420,9 +445,10 @@ def perform(wav_path: str, traj: np.ndarray, annotation: dict,
     reserved for goals the duck actually scored), which is why its reply is
     read rather than merely drained: a refused sound is not played.
     """
-    from ..sim.client import DEFAULT_SOCKET
     import json
     import socket as socketlib
+
+    from ..sim.client import DEFAULT_SOCKET
 
     client = annotation.get("client", "say")
     sock = socketlib.socket(socketlib.AF_UNIX, socketlib.SOCK_STREAM)
