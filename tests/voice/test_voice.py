@@ -346,7 +346,8 @@ class TheWheeeIsEarned(unittest.TestCase):
 
     def sim(self, count=None):
         from collections import deque
-        from microduck_mcp.sim.server import DuckSim, GoalReferee
+        from microduck_mcp.sim.referee import GoalReferee
+        from microduck_mcp.sim.server import DuckSim
         sim = DuckSim.__new__(DuckSim)
         sim.events = deque(maxlen=500)
         sim._event_id = 0

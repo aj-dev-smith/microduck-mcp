@@ -1,8 +1,9 @@
 """The simulated duck: the CPU MuJoCo harness and its control plane.
 
     server.py      `duck-sim` — the sim daemon: physics, policy, the machine
-                   and emote clocks, the referee, the desktop-pet scene, and
-                   the Unix-socket intents
+                   and emote clocks, the desktop-pet scene, and the
+                   Unix-socket intents
+    referee.py     goal-line geometry and the scoreboard (pitch scene only)
     perception.py  "fake mediad": the head-camera ball and goal detectors —
                    pure pixels + pinhole geometry, never the scene
     client.py      `request()` — one JSON intent over that socket, and the
