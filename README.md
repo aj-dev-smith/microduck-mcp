@@ -35,6 +35,20 @@ MCP client (Claude, ...)   duck CLI (humans / scripts)   browser: AX debug page
 Design rationale (tools vs resources, structured output, error semantics) is
 documented in [docs/architecture/design-notes.md](docs/architecture/design-notes.md).
 
+## Documentation
+
+The full documentation lives at
+**https://aj-dev-smith.github.io/microduck-mcp/** — getting started, a guide
+per feature, the avatar and training-pipeline plans, and a reference for every
+CLI command, MCP tool, file format and the sim's socket protocol. It is built
+with [Zensical](https://zensical.org) from [`docs/`](docs/) and deployed by
+GitHub Actions on every push to `main`. To preview it locally:
+
+```bash
+uv sync --group docs                  # needs Python 3.11+
+uv run --group docs zensical serve    # http://localhost:8000
+```
+
 ## Setup
 
 Needs clones of the two official repos (for scenes/policy-runner and the
