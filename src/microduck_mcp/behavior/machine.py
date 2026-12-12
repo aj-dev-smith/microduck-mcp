@@ -111,7 +111,7 @@ GUARD_PATHS = {
     # lives — while the grammar has no abs() to paper over it. The components
     # are wrap-free and read plainly: `base.heading_x > 0.0` is "pointing +x".
     "base.x", "base.y", "base.yaw_deg", "base.heading_x", "base.heading_y",
-    # The human, as the desktop pet sees one (sim/server.py's _pet_cursor_state /
+    # The human, as the desktop pet sees one (sim.server's _pet_cursor_state /
     # _pet_touch_state). The overlay is the only thing on either side of the
     # socket that can see a mouse pointer, so unlike base.* these come from
     # the SERVER's digest — but they are shaped the same way ball_seen is, and

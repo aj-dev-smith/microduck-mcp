@@ -17,9 +17,9 @@ import unittest
 import numpy as np
 
 from microduck_mcp.voice import soundtrack as st
-from microduck_mcp.voice.soundtrack import (ARM, CHIRP, GOAL, NODE, SPEAK, WHEEE,
-                                      Beat, Cue, SoundKit, Voicing, mix,
-                                      mouth_at, plan_cues, trim_sting)
+from microduck_mcp.voice.soundtrack import (
+    ARM, CHIRP, GOAL, NODE, SPEAK, WHEEE, Beat, Cue, SoundKit, Voicing, mix,
+    mouth_at, plan_cues, trim_sting)
 
 SR = st.SR
 

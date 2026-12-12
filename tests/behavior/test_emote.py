@@ -15,10 +15,11 @@ import unittest
 
 import numpy as np
 
-from microduck_mcp.behavior.emote import (CHANNELS, MAX_DURATION_S, RENDER_HZ, Emote,
-                                 EmoteError, EmoteLibrary)
+from microduck_mcp.behavior.emote import (
+    CHANNELS, MAX_DURATION_S, RENDER_HZ, Emote, EmoteError, EmoteLibrary)
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
 EMOTES = os.path.join(REPO, "emotes")
 
 GOOD = {"emote": {"name": "tilt", "sound": "inquire"},

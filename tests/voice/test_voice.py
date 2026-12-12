@@ -23,11 +23,10 @@ import numpy as np
 from microduck_mcp.voice import voice
 from microduck_mcp.sim.server import (MOUTH_HINGE_POS, MOUTH_MAX_RAD,
                                       mouth_pose)
-from microduck_mcp.voice.voice import (ENV_RATE, GRAIN_GAIN, MOODS, MOUTH_RATE_HZ,
-                                 SR, VoiceError, blend_chirps, envelope,
-                                 load_grain, load_wav48, modulation_chain,
-                                 mouth_trajectory, resolve_mood, save_wav48,
-                                 syllable_peaks)
+from microduck_mcp.voice.voice import (
+    ENV_RATE, GRAIN_GAIN, MOODS, MOUTH_RATE_HZ, SR, VoiceError, blend_chirps,
+    envelope, load_grain, load_wav48, modulation_chain, mouth_trajectory,
+    resolve_mood, save_wav48, syllable_peaks)
 
 
 def tone_bursts(centers_s, dur_s=2.0, burst_s=0.12, freq=300.0):

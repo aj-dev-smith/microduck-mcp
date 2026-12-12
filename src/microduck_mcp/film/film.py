@@ -14,13 +14,14 @@ in a goal. Each frame is a composite of four honest things:
     load/arm calls, machine transitions, and the guard expression that fired
     each one, plus the referee's goal call.
 
-It also has a voice. The soundtrack (soundtrack.py) is cut from the take's own
-event timeline on the same sim clock the frames are sampled on: the duck says
-a line as the machine arms, chirps on the kick, and the referee's goal — only
-the referee's goal — gets the wheee, with the celebration line behind it. The
-beak moves with the words in the picture, off the same trajectory that drives
-the mix. Audio is an enhancement: anything that cannot be rendered is noted on
-stderr and the film is cut silently rather than not at all.
+It also has a voice. The soundtrack (voice/soundtrack.py) is cut from the
+take's own event timeline on the same sim clock the frames are sampled on: the
+duck says a line as the machine arms, chirps on the kick, and the referee's
+goal — only the referee's goal — gets the wheee, with the celebration line
+behind it. The beak moves with the words in the picture, off the same
+trajectory that drives the mix. Audio is an enhancement: anything that cannot
+be rendered is noted on stderr and the film is cut silently rather than not at
+all.
 
 Unlike every other `duck` subcommand this one does not talk to a running sim
 over the control socket: filming needs raw frame buffers at 17 fps, per-take

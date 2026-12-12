@@ -19,7 +19,8 @@ import numpy as np
 from microduck_mcp.behavior.machine import (
     BEHAVIORS, GUARD_PATHS, Machine, MachineError, _pose_digest, compile_guard)
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
 PET = os.path.join(REPO, "machines", "pet.toml")
 
 DT = 0.02  # the executor's tick, 50 Hz

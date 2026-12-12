@@ -35,7 +35,8 @@ from microduck_mcp.sim.server import (DUCK_HEIGHT_M, LOCAL_SCENES,
                                       PET_SOLID_SINK, PET_WALL_GEOMS, DuckSim,
                                       local_scene_xml, local_scenes_dir)
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
 RL_REPO = os.environ.get("MICRODUCK_RL_REPO",
                          os.path.join(REPO, os.pardir, "microduck_rl"))
 
