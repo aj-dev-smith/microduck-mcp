@@ -26,3 +26,6 @@ frames/
 # microduck/policies/README.md), not in this repo's history.
 *.onnx
 policies_v2/
+
+# The built documentation site (`zensical build`); CI builds and deploys it.
+site/

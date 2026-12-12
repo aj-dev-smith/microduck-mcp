@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Microduck">
+  <title>Microduck</title>
+  <!-- neck -->
+  <rect x="28.5" y="34" width="7" height="15" rx="2.5" fill="#2B3A4F"/>
+  <!-- feet: beak yellow with the mint sole -->
+  <rect x="15" y="49" width="15" height="8" rx="3.5" fill="#FFC21A" stroke="#10233D" stroke-width="2.5"/>
+  <rect x="34" y="49" width="15" height="8" rx="3.5" fill="#FFC21A" stroke="#10233D" stroke-width="2.5"/>
+  <rect x="17" y="55" width="11" height="2.5" rx="1.25" fill="#7FE0D0"/>
+  <rect x="36" y="55" width="11" height="2.5" rx="1.25" fill="#7FE0D0"/>
+  <!-- the helmet: white dome, yellow rim, head camera -->
+  <path d="M8 31 C8 15 18 9 32 9 C46 9 56 15 56 31 L56 33 C56 36.5 53.5 38 50.5 38 L13.5 38 C10.5 38 8 36.5 8 33 Z" fill="#FFFFFF"/>
+  <path d="M8 30.5 L56 30.5 L56 33 C56 36.5 53.5 38 50.5 38 L13.5 38 C10.5 38 8 36.5 8 33 Z" fill="#FFC21A"/>
+  <path d="M8 31 C8 15 18 9 32 9 C46 9 56 15 56 31 L56 33 C56 36.5 53.5 38 50.5 38 L13.5 38 C10.5 38 8 36.5 8 33 Z" fill="none" stroke="#10233D" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="44" cy="34.25" r="2.2" fill="#10233D"/>
+</svg>
