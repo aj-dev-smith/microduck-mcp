@@ -164,8 +164,8 @@ def main():
     train.add_arguments(sub.add_parser(
         "train", help="launch and read RL runs on the GPU box"))
     learn.add_arguments(sub.add_parser(
-        "learn", help="teach a new behavior: train, export, check, "
-        "evaluate, deploy — one resumable job"))
+        "learn", help="train, export, check and deploy a new behavior "
+        "in one job"))
     args = p.parse_args()
 
     if args.command == "film":
