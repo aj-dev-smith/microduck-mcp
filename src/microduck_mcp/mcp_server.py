@@ -6,7 +6,7 @@ client, e.g.:
 
     claude mcp add duck -- uv --directory /path/to/microduck-mcp run duck-mcp
 
-Design notes (see docs/mcp-design-notes.md for the research behind this):
+Design notes (see docs/architecture/design-notes.md for the research behind this):
 tools — not resources — are the interface, including for reads: agent-driven
 state polling and camera frames are tool-shaped, and tools are the one MCP
 primitive every client supports. Results use typed structured output; errors

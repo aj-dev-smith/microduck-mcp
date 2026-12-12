@@ -2429,7 +2429,7 @@ class DuckSim:
         A seated duck is stood up first. Welding a sitter and putting it down
         leaves `sit_mode` set with the duck in the air, and nothing in the
         machine or the policy recovers from that state — the sit is a
-        transition that has already been consumed (docs/mcp-design-notes.md
+        transition that has already been consumed (docs/architecture/design-notes.md
         says the same thing about swapping a policy into a seated body).
         """
         if not self.pet_scene:

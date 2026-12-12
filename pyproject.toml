@@ -37,6 +37,13 @@ dev = [
     "pytest-subtests>=0.13",
     "ruff>=0.8",
 ]
+# `uv run --group docs zensical serve` — the documentation site
+# (zensical.toml at the repo root, sources under docs/). Pinned exactly so a
+# local preview and the GitHub Pages build render the same site. zensical
+# needs Python 3.11+; the marker keeps the project itself installable on 3.10.
+docs = [
+    "zensical==0.1.6 ; python_full_version >= '3.11'",
+]
 
 [project.urls]
 Homepage = "https://github.com/aj-dev-smith/microduck-mcp"
