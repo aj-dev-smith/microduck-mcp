@@ -7,8 +7,17 @@
     daemon.py    - `duck-avatar`: the long-running process agents attach to
 """
 
-from .contract import (CONTRACT_VERSION, Body, BodyError, BodyState, Channel,
-                       Frame, Heard, HeardKind, Unsupported)
+from .contract import (
+                       CONTRACT_VERSION,
+                       Body,
+                       BodyError,
+                       BodyState,
+                       Channel,
+                       Frame,
+                       Heard,
+                       HeardKind,
+                       Unsupported,
+)
 
 __all__ = ["CONTRACT_VERSION", "Body", "BodyError", "BodyState", "Channel",
            "Frame", "Heard", "HeardKind", "Unsupported"]

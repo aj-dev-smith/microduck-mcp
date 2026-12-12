@@ -152,6 +152,7 @@ def main():
     # boots its own headless sim, the two voices play audio host-side and then
     # perform it, and train drives the GPU box over ssh — so their flags live
     # next to their implementations.
+    from .avatar import cli as avatar_cli
     from .film import film
     from .train import learn, train
     from .voice import voice
@@ -166,6 +167,9 @@ def main():
     learn.add_arguments(sub.add_parser(
         "learn", help="train, export, check and deploy a new behavior "
         "in one job"))
+    avatar_cli.add_arguments(sub.add_parser(
+        "avatar", help="the avatar daemon: status, speak into its ear, "
+        "follow its events"))
     args = p.parse_args()
 
     if args.command == "film":
@@ -178,6 +182,8 @@ def main():
         sys.exit(train.run(args))
     if args.command == "learn":
         sys.exit(learn.run(args))
+    if args.command == "avatar":
+        sys.exit(avatar_cli.run(args))
     if args.command == "pet" and args.action in ("up", "down", "status"):
         sys.exit(pet_launcher.run(args))
 

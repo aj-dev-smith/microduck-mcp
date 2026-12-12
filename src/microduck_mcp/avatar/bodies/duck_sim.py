@@ -8,20 +8,17 @@ when a host speaker was handed to it, and never claims MIC.
 
 from __future__ import annotations
 
-import base64
 import io
 import os
-import time
 
+from ...sim.client import DEFAULT_SOCKET, request
 from .. import contract as c
 from ..contract import BodyError, BodyState, Channel, Frame
-from ...sim.client import DEFAULT_SOCKET, request
 
 # The sim's one-shot behaviours, named as the robot names them where the two
 # share a skill, so an agent's vocabulary survives the move to hardware.
 SIM_TRICKS = ("sit", "stand", "ground_pick", "kick_left", "kick_right", "roulade")
-# robotd skill name -> sim trick, for skills the robot calls differently.
-ROBOT_ALIASES = {"sit_toggle": None}  # resolved against sitting state
+# The robot's `sit_toggle` is resolved against the sim's sitting state.
 
 
 class DuckSimBody:
@@ -60,7 +57,11 @@ class DuckSimBody:
         ch = {Channel.MOVE, Channel.HEAD, Channel.MOUTH, Channel.SKILLS,
               Channel.CAMERA, Channel.POLICY, Channel.PUSH, Channel.RESET}
         if self.speaker is not None:
-            ch |= {Channel.SPEAKER, Channel.SOUND_BANK}
+            ch.add(Channel.SPEAKER)
+            # The duck's calls are wavs from the robot's own `sounds` crate;
+            # without a rendered bank there is nothing honest to play.
+            if getattr(self.speaker, "bank_dir", None):
+                ch.add(Channel.SOUND_BANK)
         return frozenset(ch)
 
     def state(self) -> BodyState:
@@ -126,8 +127,9 @@ class DuckSimBody:
             sitting = self._call({"cmd": "state"}).get("sitting")
             skill = "stand" if sitting else "sit"
         if skill not in SIM_TRICKS:
-            # An emotion the robot has and the sim doesn't: try it as an emote.
-            if skill in (self._emotes or self.skills() and self._emotes or []):
+            # A robot emotion the sim authored as an emote: play that.
+            self.skills()                      # fills self._emotes once
+            if skill in (self._emotes or []):
                 return self._call({"cmd": "emote", "name": skill})
             raise BodyError(f"duck-sim has no skill {skill!r}; it has {self.skills()}")
         return self._call({"cmd": "trick", "name": skill})

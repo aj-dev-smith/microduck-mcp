@@ -20,7 +20,11 @@ def open_body(spec: str, **kw):
         from .robotd import RobotdBody, ssh_forward
         target = spec[len("robot+ssh://"):]
         local, proc = ssh_forward(target)
-        body = RobotdBody(local, **kw)
+        try:
+            body = RobotdBody(local, **kw)
+        except BaseException:
+            proc.terminate()       # never leave a forward running for nobody
+            raise
         body.on_close(proc.terminate)
         return body
     raise ValueError(f"unknown body {spec!r} (sim[:sock] | robot[:sock] | robot+ssh://user@host)")

@@ -55,6 +55,7 @@ duck-sim = "microduck_mcp.sim.server:main"
 duck = "microduck_mcp.cli:main"
 duck-mcp = "microduck_mcp.mcp_server:main"
 duck-pet = "microduck_mcp.pet.app:main"
+duck-avatar = "microduck_mcp.avatar.daemon:main"
 
 [build-system]
 requires = ["hatchling"]

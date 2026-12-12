@@ -1120,6 +1120,12 @@ def duck_reset() -> DuckState:
     return DuckState(**_state_after())
 
 
+# The avatar_* tools: inhabit the duck through duck-avatar (sim or robot).
+from .avatar.mcp_tools import register as _register_avatar  # noqa: E402
+
+_register_avatar(mcp)
+
+
 def main():
     mcp.run()
 
