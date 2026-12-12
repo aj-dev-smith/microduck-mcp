@@ -46,7 +46,7 @@ DUCK_DEPTH_M = 0.1227
 DEFAULT_DUCK_PT = 180.0
 DEFAULT_WINDOW_PT = 300.0
 
-# The toy, mirrored from sim.server.BALL_RADIUS_M. Only a fallback: every pose
+# The toy, mirrored from sim.perception.BALL_RADIUS_M. Only a fallback: every pose
 # the daemon sends carries `ball.radius_m`, and `POST /pet/config` echoes
 # `ball_radius_m` besides. It is here so the app can size a grab box before
 # the first pose lands, and it is pinned to the daemon by the mirror test in

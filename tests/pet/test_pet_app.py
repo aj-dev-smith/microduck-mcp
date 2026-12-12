@@ -1004,7 +1004,8 @@ def test_the_mirrored_daemon_constants_still_match_the_daemon():
     assert pet_map.SENSE_HEARTBEAT_S < sim.PET_CURSOR_STALE_S
     # The toy. Not a preference on either side: BALL_RADIUS_M is an input to
     # the head camera's range solve, and the app sizes a grab box with it.
-    assert pet_map.BALL_RADIUS_M == sim.BALL_RADIUS_M
+    from microduck_mcp.sim import perception
+    assert pet_map.BALL_RADIUS_M == perception.BALL_RADIUS_M
     # The pick-up's one mirror. The app never computes the lift — the daemon
     # reports the one it applied — but the trigger is what decides whether a
     # stumble moves the window, and a silent disagreement about it would read
@@ -1016,6 +1017,7 @@ def test_the_mirrored_daemon_constants_still_match_the_daemon():
 def pet_mock_constants_match(sim):
     """The stand-in daemon's mirrors of the human channel, pinned too."""
     from microduck_mcp.pet import mock as pet_mock
+    from microduck_mcp.sim import perception
     return (pet_mock.CURSOR_STALE_S == sim.PET_CURSOR_STALE_S
             and pet_mock.CURSOR_FLOOR_M == sim.PET_CURSOR_FLOOR_M
             and pet_mock.TOUCH_RECENT_S == sim.PET_TOUCH_RECENT_S
@@ -1023,7 +1025,7 @@ def pet_mock_constants_match(sim):
             # The toy's size is not a preference: it is an input to the head
             # camera's range solve, so a mock that drew a different ball would
             # verify the window's hit box against a ball the daemon cannot have.
-            and pet_mock.BALL_RADIUS_M == sim.BALL_RADIUS_M
+            and pet_mock.BALL_RADIUS_M == perception.BALL_RADIUS_M
             # The pick-up's four. The deadman is the one the app is actually
             # tested against (a mock that never let go would leave
             # `_gesture_tick`'s "the daemon let go" path unexercised), and the

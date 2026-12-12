@@ -163,7 +163,7 @@
 # the way `notice` is: by the duck visibly walking over and booting something.
 #
 # `speed_mps` is null until the detector's track spans 0.25 s
-# (sim.server.DET_SPEED_MIN_DT_S), and a null compares False — so a ball that
+# (sim.perception.DET_SPEED_MIN_DT_S), and a null compares False — so a ball that
 # has only just come into view waits two detector ticks before it counts.
 # That is a feature: it is the same half-second of confirmation `notice`
 # spends on a pointer.

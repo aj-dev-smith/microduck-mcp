@@ -447,7 +447,7 @@ class BallInTheScene(unittest.TestCase):
         # covers, so a ball of another size reads at a proportionally wrong
         # distance and the approach stops short of a pocket it thinks it is in.
         import mujoco
-        from microduck_mcp.sim.server import BALL_RADIUS_M
+        from microduck_mcp.sim.perception import BALL_RADIUS_M
         gid = mujoco.mj_name2id(_MODEL, mujoco.mjtObj.mjOBJ_GEOM, "ball_geom")
         self.assertGreaterEqual(gid, 0, "no ball_geom in the desktop scene")
         self.assertAlmostEqual(float(_MODEL.geom_size[gid][0]), BALL_RADIUS_M)
@@ -987,7 +987,7 @@ class Carry(unittest.TestCase):
                                "elevation_deg": None, "est_forward_m": None,
                                "est_left_m": None, "speed_mps": None}
         self.sim._ball_seen_t = 0.0
-        from microduck_mcp.sim.server import GOAL_NOT_SEEN
+        from microduck_mcp.sim.perception import GOAL_NOT_SEEN
         self.sim._goal_seen = dict(GOAL_NOT_SEEN)
         self.sim._goal_seen_t = 0.0
         self.sim._goal_fix = None

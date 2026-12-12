@@ -14,10 +14,10 @@ import mujoco
 import numpy as np
 
 from microduck_mcp.behavior.machine import GUARD_PATHS
-from microduck_mcp.sim.server import (BALL_RADIUS_M, GOAL_GEOM_NAMES,
-                                      GOAL_HALF_WIDTH_Y, GOAL_HEIGHT_Z,
-                                      GOAL_LINE_X, GOAL_NET_BACK_X,
-                                      GOAL_NOT_SEEN, DuckSim, GoalReferee,
+from microduck_mcp.sim.perception import BALL_RADIUS_M, GOAL_NOT_SEEN
+from microduck_mcp.sim.server import (GOAL_GEOM_NAMES, GOAL_HALF_WIDTH_Y,
+                                      GOAL_HEIGHT_Z, GOAL_LINE_X,
+                                      GOAL_NET_BACK_X, DuckSim, GoalReferee,
                                       ball_in_goal, find_goal_geom)
 
 IN = GOAL_LINE_X + BALL_RADIUS_M + 0.02  # comfortably over the line

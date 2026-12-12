@@ -45,7 +45,7 @@ CURSOR_STALE_S = 2.0    # sim.server.PET_CURSOR_STALE_S
 CURSOR_FLOOR_M = 0.35   # sim.server.PET_CURSOR_FLOOR_M
 TOUCH_RECENT_S = 3.0    # sim.server.PET_TOUCH_RECENT_S
 TOUCH_COOLDOWN_S = 2.5  # sim.server.PET_TOUCH_ACK_COOLDOWN_S
-BALL_RADIUS_M = 0.035   # sim.server.BALL_RADIUS_M — the 70 mm floorball
+BALL_RADIUS_M = 0.035   # sim.perception.BALL_RADIUS_M — the 70 mm floorball
 BALL_ROLL_S = 2.2       # how fast a rolled ball bleeds off, seconds. Longer
                         # than the duck's own DRAG_S: a ball keeps going, and
                         # a mock where it did not would make the window's

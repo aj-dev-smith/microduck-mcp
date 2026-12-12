@@ -209,7 +209,7 @@
 
         <!-- THE TOY. A real free body, not a prop: the same 70 mm, 15 g
              floorball that microduck_rl's ball.xml ships, down to the inertia,
-             because sim.server.BALL_RADIUS_M (0.035) is baked into the head
+             because sim.perception.BALL_RADIUS_M (0.035) is baked into the head
              camera's range solve — the detector reads distance out of the
              SOLID ANGLE the blob covers, so a ball of any other size would
              report the wrong `ball_seen.distance_m` and the approach would
