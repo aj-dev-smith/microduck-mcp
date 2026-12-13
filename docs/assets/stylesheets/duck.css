@@ -1,0 +1,245 @@
+/* microduck-mcp docs — "beak & pitch".
+ *
+ * The palette is the robot's own: the white helmet, the beak-yellow rim, the
+ * mint soles, the orange ball, and the navy chequer of the sim floor every
+ * camera frame is rendered on. Daylight puts a beak-yellow band over warm
+ * paper; night pitch is the sim floor itself.
+ */
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap");
+
+:root {
+  --duck-beak: #ffc21a;
+  --duck-beak-deep: #e0a100;
+  --duck-ink: #10233d;
+  --duck-mint: #7fe0d0;
+  --duck-teal: #0b6e69;
+  --duck-ball: #ff7a1a;
+  --duck-floor: #0d1a2b;
+  --duck-floor-2: #13253b;
+  --duck-paper: #fffdf6;
+  --duck-heading-font: "Fredoka", "Nunito", system-ui, sans-serif;
+}
+
+/* ------------------------------------------------------------ palettes */
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--duck-teal);
+  --md-primary-fg-color--light: #2a8f89;
+  --md-primary-fg-color--dark: #08504c;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffffb3;
+  --md-typeset-a-color: var(--duck-teal);
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--duck-ball);
+  --md-accent-fg-color--transparent: #ff7a1a1f;
+  --md-accent-bg-color: #ffffff;
+  --md-accent-bg-color--light: #ffffffb3;
+}
+
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: var(--duck-paper);
+  --md-default-bg-color--light: #fffdf6e6;
+  --md-code-bg-color: #f6f1e3;
+  --md-typeset-mark-color: #ffc21a66;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 213;
+  --md-default-bg-color: var(--duck-floor);
+  --md-default-bg-color--light: #0d1a2be6;
+  --md-default-bg-color--lighter: #0d1a2b4d;
+  --md-default-bg-color--lightest: #0d1a2b1f;
+  --md-code-bg-color: var(--duck-floor-2);
+  --md-footer-bg-color: #091421;
+  --md-footer-bg-color--dark: #060e18;
+  --md-typeset-mark-color: #ffc21a40;
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--duck-mint);
+  --md-primary-fg-color--light: #a8ebe0;
+  --md-primary-fg-color--dark: #4fc2b0;
+  --md-primary-bg-color: var(--duck-ink);
+  --md-typeset-a-color: var(--duck-mint);
+}
+
+/* ------------------------------------------------------------ header */
+
+/* The beak rim: a yellow band under the header in both schemes. */
+.md-header {
+  box-shadow: 0 0.2rem 0 var(--duck-beak);
+}
+[data-md-color-scheme="default"] .md-header {
+  background-color: var(--duck-beak);
+  color: var(--duck-ink);
+  box-shadow: 0 0.2rem 0 var(--duck-ink);
+}
+.md-header__topic:first-child,
+.md-header__title {
+  font-family: var(--duck-heading-font);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.md-header__button.md-logo img,
+.md-header__button.md-logo svg {
+  height: 1.7rem;
+}
+.md-nav__title .md-logo img {
+  height: 2.4rem;
+}
+
+/* ------------------------------------------------------------ type */
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+  font-family: var(--duck-heading-font);
+  letter-spacing: 0.005em;
+}
+.md-typeset h1 {
+  font-weight: 700;
+}
+.md-typeset h2 {
+  font-weight: 600;
+  padding-bottom: 0.2em;
+  border-bottom: 0.12rem dashed var(--md-default-fg-color--lightest);
+}
+.md-typeset h3 {
+  font-weight: 600;
+}
+[data-md-color-scheme="slate"] .md-typeset h1 {
+  color: var(--duck-beak);
+}
+
+/* Inline code reads as a little sticker. */
+.md-typeset :not(pre) > code {
+  border-radius: 0.3em;
+}
+
+/* ------------------------------------------------------------ home hero */
+
+.duck-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: center;
+  margin: 0.5rem 0 2.5rem;
+}
+.duck-hero h1 {
+  font-size: 2.6em;
+  line-height: 1.05;
+  margin: 0 0 0.4em;
+}
+.duck-hero h1 .duck-hero__kicker {
+  display: block;
+  font-size: 0.42em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--duck-ball);
+  margin-bottom: 0.4em;
+}
+.duck-hero p.duck-hero__lede {
+  font-size: 1.15em;
+  line-height: 1.55;
+}
+.duck-hero img {
+  display: block;
+  width: 100%;
+  border-radius: 1.2rem;
+  border: 0.25rem solid var(--duck-beak);
+  box-shadow: 0.6rem 0.6rem 0 var(--duck-ink);
+  transform: rotate(1.5deg);
+}
+[data-md-color-scheme="slate"] .duck-hero img {
+  box-shadow: 0.6rem 0.6rem 0 var(--duck-mint);
+}
+@media screen and (max-width: 59.9375em) {
+  .duck-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------ buttons */
+
+.md-typeset .md-button {
+  border-radius: 999px;
+  font-family: var(--duck-heading-font);
+  font-weight: 600;
+  border-width: 0.12rem;
+}
+.md-typeset .md-button--primary {
+  background-color: var(--duck-beak);
+  border-color: var(--duck-ink);
+  color: var(--duck-ink);
+  box-shadow: 0.2rem 0.2rem 0 var(--duck-ink);
+}
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus {
+  background-color: var(--duck-ball);
+  border-color: var(--duck-ink);
+  color: var(--duck-ink);
+}
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary {
+  box-shadow: 0.2rem 0.2rem 0 var(--duck-mint);
+}
+
+/* ------------------------------------------------------------ cards */
+
+.md-typeset .grid.cards > ul > li,
+.md-typeset .grid > .card {
+  border-radius: 1rem;
+  border-width: 0.1rem;
+}
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--duck-beak);
+  box-shadow: 0.25rem 0.25rem 0 var(--duck-beak);
+}
+
+/* ------------------------------------------------------------ status pills */
+
+/* "In progress" marker for pages the author is still filling in. */
+.md-typeset .duck-wip {
+  display: inline-block;
+  padding: 0.1em 0.7em;
+  border-radius: 999px;
+  font-family: var(--duck-heading-font);
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  color: var(--duck-ink);
+  background: repeating-linear-gradient(
+    -45deg, var(--duck-beak), var(--duck-beak) 0.5em,
+    #ffd75e 0.5em, #ffd75e 1em);
+  border: 0.1rem solid var(--duck-ink);
+}
+
+/* A custom admonition for in-progress pages: hazard-tape yellow. */
+:root {
+  --md-admonition-icon--wip: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="m9 10 2 2 4-4"/><rect x="3" y="4" width="18" height="12" rx="2"/></svg>');
+}
+.md-typeset .admonition.wip,
+.md-typeset details.wip {
+  border-color: var(--duck-beak-deep);
+}
+.md-typeset .wip > .admonition-title,
+.md-typeset .wip > summary {
+  background-color: #ffc21a2e;
+}
+.md-typeset .wip > .admonition-title::before,
+.md-typeset .wip > summary::before {
+  background-color: var(--duck-beak-deep);
+  -webkit-mask-image: var(--md-admonition-icon--wip);
+  mask-image: var(--md-admonition-icon--wip);
+}
+
+/* ------------------------------------------------------------ tables */
+
+.md-typeset table:not([class]) th {
+  font-family: var(--duck-heading-font);
+  font-weight: 600;
+}

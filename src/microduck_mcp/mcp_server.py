@@ -6,7 +6,7 @@ client, e.g.:
 
     claude mcp add duck -- uv --directory /path/to/microduck-mcp run duck-mcp
 
-Design notes (see docs/mcp-design-notes.md for the research behind this):
+Design notes (see docs/architecture/design-notes.md for the research behind this):
 tools — not resources — are the interface, including for reads: agent-driven
 state polling and camera frames are tool-shaped, and tools are the one MCP
 primitive every client supports. Results use typed structured output; errors
@@ -23,7 +23,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
-from .client import request
+from .sim.client import request
 
 mcp = MCPServer("microduck")
 
@@ -174,7 +174,7 @@ def _call(req: dict, retries_note: str = "",
     except (ConnectionRefusedError, FileNotFoundError, TimeoutError) as e:
         raise ToolError(
             f"Simulator not reachable ({e.__class__.__name__}). Start it with "
-            "`duck-sim` (or `uv run mjpython -m microduck_mcp.sim_server --viewer` "
+            "`duck-sim` (or `uv run mjpython -m microduck_mcp.sim.server --viewer` "
             "for the watchable version) and retry.") from e
     if not resp.get("ok"):
         raise ToolError(resp.get("error", "sim rejected the command") + retries_note)
@@ -333,7 +333,7 @@ def duck_say(text: str, voice_bank: str | None = None,
     `sounds` crate (the mood's tag is blended in); without it the voice still
     works, just chirpless. Requires macOS `say`, `ffmpeg` and `afplay` on the
     machine running this MCP server."""
-    from . import voice
+    from .voice import voice
     try:
         ffmpeg = voice.find_ffmpeg()
         wav, traj, duration = voice.render_voice(text, ffmpeg,
@@ -368,7 +368,7 @@ def duck_chirp(tag: str, variant: int = 0,
     default the first). voice_bank: the directory of wavs rendered by the
     microduck `sounds` crate; defaults to $DUCK_VOICE_BANK. Requires `afplay`
     on the machine running this MCP server."""
-    from . import voice
+    from .voice import voice
     bank = voice_bank or os.environ.get("DUCK_VOICE_BANK")
     try:
         wav, traj = voice.chirp_render(bank, tag, variant)
@@ -733,7 +733,7 @@ def _train(verb: str, **kwargs) -> dict[str, Any]:
     The import is deferred so a client that never trains anything never pays
     for it, exactly as duck_say defers the voice.
     """
-    from . import train
+    from .train import train
     try:
         return getattr(train, verb)(**kwargs)
     except train.TrainError as e:
@@ -843,12 +843,272 @@ def duck_review_rollout(task: str, match: str | None = None,
     physics-surfing).
 
     Needs GEMINI_API_KEY in the environment (free tier is plenty)."""
-    from . import judge, train
+    from .train import judge, train
     try:
         return RolloutVerdict(**judge.latest(task, match=match,
                                              watch_for=watch_for))
     except (judge.JudgeError, train.TrainError) as e:
         raise ToolError(str(e)) from e
+
+
+# --------------------------------------------------------------------------
+# Learn: the whole train -> export -> check -> evaluate -> deploy loop as one
+# resumable job (train/learn.py). The duck_train_* tools above stay the
+# hand-driven pieces; these chain them so the hand-offs are code.
+# --------------------------------------------------------------------------
+
+class LearnStage(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: str
+    state: str = Field(description="pending, running, ok, skipped, failed, "
+                       "stopped or interrupted")
+    started: str | None = None
+    ended: str | None = None
+    detail: str | None = None
+
+
+class LearnStarted(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    ok: bool
+    job: str = Field(description="The job id every other duck_learn_* tool "
+                     "takes")
+    started: bool = Field(description="False for a dry run")
+    session: str | None = None
+    spec: dict[str, Any] = Field(default_factory=dict, description="What the "
+                                 "job will do: iterations, envs, eval steps, "
+                                 "deploy target, the manifest's kind")
+    next: str | None = Field(default=None, description="What to call next")
+    warning: str | None = None
+    note: str | None = None
+    script: str | None = Field(default=None, description="Dry run only: the "
+                               "launch script")
+    driver: str | None = Field(default=None, description="Dry run only: the "
+                               "exact bash the box would run in tmux")
+
+
+class LearnStatus(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    ok: bool
+    job: str
+    task_id: str
+    state: str = Field(description="running | box-done (call "
+                       "duck_learn_report) | done | failed | stopped | "
+                       "interrupted (resume either) | missing")
+    stage: str | None = Field(default=None, description="The stage running, "
+                              "or the first one not finished")
+    stages: list[LearnStage] = Field(default_factory=list)
+    next: str = Field(description="What to do now, in one sentence")
+    alive: bool | None = None
+    progress: dict[str, Any] | None = Field(
+        default=None, description="Smoke/train only: iteration, total, "
+        "fraction")
+    eta: str | None = Field(default=None, description="rsl_rl's own ETA")
+    metrics: dict[str, Any] | None = Field(
+        default=None, description="The latest iteration: mean reward, "
+        "episode length, steps/s, and the Episode_Reward terms")
+    failure: dict[str, Any] | None = Field(
+        default=None, description="Which stage failed, why, the log's "
+        "diagnosis and its tail")
+    note: str | None = None
+
+
+class LearnReport(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    ok: bool
+    job: str
+    task_id: str
+    state: str | None = None
+    verdict: str = Field(description="promising (the judge saw the task "
+                         "achieved) | unreviewed (no judge: watch the clip) "
+                         "| rejected (the judge saw no task or a gamed "
+                         "reward) | failed")
+    reasons: list[str] = Field(default_factory=list)
+    summary: str = Field(description="One paragraph for a human")
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    reward_curve: list[dict[str, Any]] = Field(
+        default_factory=list, description="At most 100 points: iteration, "
+        "mean_reward, mean_episode_length")
+    checkpoint: dict[str, Any] = Field(default_factory=dict)
+    layout: dict[str, Any] = Field(default_factory=dict, description="The "
+                                   "ONNX's obs -> action widths and family "
+                                   "(mouth-v1 65 -> 15, legacy-61 61 -> 14)")
+    onnx: dict[str, Any] = Field(default_factory=dict)
+    evaluation: dict[str, Any] = Field(default_factory=dict)
+    deploy: dict[str, Any] | None = Field(
+        default=None, description="What deploy did or why it didn't, plus "
+        "the prepared (never run) publish and robotctl commands")
+    failure: dict[str, Any] | None = None
+    local_dir: str | None = None
+    next: str | None = None
+
+
+class LearnList(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    ok: bool
+    jobs: list[dict[str, Any]]
+    count: int
+    note: str | None = None
+
+
+class LearnNewTask(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    ok: bool
+    task_id: str
+    source: str
+    applied: bool
+    files: list[str] = Field(default_factory=list)
+    experiment_name: str | None = None
+    module: str | None = Field(default=None, description="The new cfg "
+                               "module's text; edit its customize()")
+    next: str | None = None
+    note: str | None = None
+    script: str | None = None
+
+
+def _learn(verb: str, **kwargs) -> dict[str, Any]:
+    """Run a learn verb; refusals reach the model as sentences."""
+    from .train import learn, train
+    try:
+        return getattr(learn, verb)(**kwargs)
+    except train.TrainError as e:
+        raise ToolError(str(e)) from e
+
+
+@mcp.tool(title="Learn a new behavior", annotations=_TRAIN)
+def duck_learn_start(task_id: str, iterations: int = 1000,
+                     num_envs: int = 4096, force_smoke: bool = False,
+                     deploy: Literal["none", "sim", "robot"] = "none",
+                     role: str | None = None, eval: str = "auto",
+                     describe: str | None = None,
+                     pick: Literal["final", "best"] = "final",
+                     video: bool = True, extra_args: str | None = None,
+                     kind: Literal["episodic", "perpetual"] | None = None,
+                     duration_s: float | None = None,
+                     dry_run: bool = False) -> LearnStarted:
+    """Teach the duck a behavior in ONE call: validate -> smoke test ->
+    train -> pick a checkpoint -> export ONNX -> shape-check it -> evaluate
+    -> report -> deploy. Returns as soon as the job is running on the GPU
+    box; then poll duck_learn_status(job), and when it says box-done call
+    duck_learn_report(job). Use this instead of driving duck_train_* by
+    hand.
+
+    The smoke run (64 envs / 5 iterations) always gates the real run, and
+    is skipped only when this task already passed one at the same clean
+    commit; force_smoke=True runs it anyway. `iterations` is always passed
+    explicitly (task defaults are 6,000-50,000): ~1000 at 4096 envs for a
+    simple episodic trick, 4000-6000 for gaits. One GPU, one run: a live
+    training session on the box is a refusal, not a queue.
+
+    eval: "auto" (the family's bench and rendered clip where microduck_rl
+    has them, else the training clip; the Gemini judge if GEMINI_API_KEY is
+    set here), "none", or a comma list of bench,render,clip,judge.
+    describe: what the policy should do, for the judge. pick: export the
+    final checkpoint or the best by mean reward.
+
+    deploy="sim" swaps the ONNX into the running sim ONLY when its obs
+    layout matches the sim's (the stock sim runs legacy 61-D policies; new
+    tasks export 65 -> 15) and `role` (default: the family's, e.g. walking
+    for VelStand) is loaded — otherwise the report says why.
+    deploy="robot" prepares the publish and `robotctl` commands; nothing
+    ever runs on a robot. kind/duration_s go into the manifest (an episodic
+    policy without duration_s gets a 4 s placeholder the report flags).
+
+    Wandb is offline by default — the box needs no credentials; metrics come
+    from the trainer's console log. dry_run=True returns the driver script
+    and sends nothing."""
+    return LearnStarted(**_learn(
+        "start", task_id=task_id, iterations=iterations, num_envs=num_envs,
+        force_smoke=force_smoke, deploy_to=deploy, role=role, eval=eval,
+        describe=describe, pick=pick, video=video, extra_args=extra_args,
+        kind=kind, duration_s=duration_s, dry_run=dry_run))
+
+
+@mcp.tool(title="Learn job status", annotations=_TRAIN_READ)
+def duck_learn_status(job: str | None = None) -> LearnStatus:
+    """Where a learn job is, without blocking: one read of the GPU box.
+    job defaults to the newest job this machine started.
+
+    Returns the stage, every stage's outcome and timestamps, training
+    progress (iteration / total) with rsl_rl's ETA, the latest mean reward,
+    episode length and Episode_Reward terms, and `next` — the call to make
+    now. Read the reward terms the way microduck_rl says to: the main task
+    term must grow (total reward can climb on regularizers alone) and every
+    penalty must stay <= 0.
+
+    state: running (poll again in minutes; the first minutes of each run
+    are JIT + scene compile and show no iterations), box-done (call
+    duck_learn_report), done, or failed / stopped / interrupted — read
+    `failure` (stage, detail, the log's diagnosis and tail), fix the cause,
+    and call duck_learn_resume."""
+    return LearnStatus(**_learn("status", job=job))
+
+
+@mcp.tool(title="Learn job report", annotations=_TRAIN)
+def duck_learn_report(job: str | None = None) -> LearnReport:
+    """The job's report.json — and, the first time it is called after the
+    box finishes, the local stages that produce it: pull back the ONNX,
+    metrics, publish manifest, bench tables and clip; have Gemini judge the
+    clip (when GEMINI_API_KEY is set); write the report; then deploy if the
+    job asked to. Calling it again returns the same report.
+
+    Read `verdict` before anything else: "promising" means the judge saw
+    the task achieved; "unreviewed" means nobody watched it yet (the
+    numbers alone never earn "promising"); "rejected" means the judge saw
+    no task or a gamed reward; "failed" means a stage failed (see
+    `failure`). `layout` says which policy family the ONNX is, `deploy`
+    what happened to it, and `deploy.robot` the commands to publish and
+    install it — prepared, never run. A job still running is refused; poll
+    duck_learn_status."""
+    return LearnReport(**_learn("report", job=job))
+
+
+@mcp.tool(title="Resume a learn job", annotations=_TRAIN)
+def duck_learn_resume(job: str) -> LearnStatus:
+    """Pick a failed, stopped or interrupted learn job up where it left
+    off. Finished stages are skipped; training continues from the job's
+    newest checkpoint (trainer checkpoints are periodic, every 250
+    iterations for microduck tasks, so up to that much is redone). If the
+    box side already finished, this finishes the local stages instead.
+    Fix what failed first — duck_learn_status's `failure` says what."""
+    return LearnStatus(**_learn("resume", job=job))
+
+
+@mcp.tool(title="Stop a learn job", annotations=_TRAIN_STOP)
+def duck_learn_stop(job: str) -> LearnStatus:
+    """Stop a running learn job: Ctrl-C into its tmux session on the box,
+    then kill it. This ends hours of GPU time, so it takes an explicit job
+    id. What survives is the last periodic checkpoint; duck_learn_resume
+    continues from it."""
+    return LearnStatus(**_learn("stop", job=job))
+
+
+@mcp.tool(title="List learn jobs", annotations=_READ)
+def duck_learn_list() -> LearnList:
+    """The learn jobs this machine started, newest first, with each one's
+    last known state, stage and verdict. Local only (no box read); call
+    duck_learn_status(job) for the live state of one. Job ids here are
+    what every other duck_learn_* tool takes."""
+    return LearnList(**_learn("list_jobs"))
+
+
+@mcp.tool(title="Scaffold a new task", annotations=_TRAIN)
+def duck_learn_new_task(name: str, source: str,
+                        dry_run: bool = False) -> LearnNewTask:
+    """Create a NEW trainable task on the GPU box by cloning a registered
+    one: writes a cfg module (deep copies of the source's env and RL cfgs,
+    its own experiment directory, a customize() hook to edit), a CPU test
+    that pins the obs layout to the source's, and its registration in
+    microduck_rl's tasks/__init__.py — then checks `list-envs` shows it,
+    rolling everything back if the registry breaks.
+
+    name: CamelCase (PoliteBow) -> Mjlab-PoliteBow-<terrain>-MicroDuck,
+    taking the source's terrain and suffix; source: an existing task id
+    (duck_train_tasks lists them). Nothing is committed on the box. Next:
+    edit customize() for the new reward, then duck_learn_start on the new
+    id — its smoke run is the first proof the change builds. dry_run=True
+    returns the script without sending it."""
+    return LearnNewTask(**_learn("new_task", name=name, source=source,
+                                 dry_run=dry_run))
 
 
 @mcp.tool(title="Reset the sim", annotations=_RESET)
@@ -858,6 +1118,12 @@ def duck_reset() -> DuckState:
     after a fall (there is no stand-up policy yet)."""
     _call({"cmd": "reset"})
     return DuckState(**_state_after())
+
+
+# The avatar_* tools: inhabit the duck through duck-avatar (sim or robot).
+from .avatar.mcp_tools import register as _register_avatar  # noqa: E402
+
+_register_avatar(mcp)
 
 
 def main():

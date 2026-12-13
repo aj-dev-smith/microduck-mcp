@@ -32,8 +32,35 @@ MCP client (Claude, ...)   duck CLI (humans / scripts)   browser: AX debug page
                           microduck_rl's PolicyInference)
 ```
 
+**Step into the duck.** `duck-avatar` serves one body, the sim or the real
+robot over ssh, behind one contract: camera, host speech with a moving beak,
+ears, and leased, bounded motion. An agent drives it with the `avatar_*` tools
+(`avatar_attach`, `avatar_observe`, `avatar_act`, `avatar_say`), and the same
+session works on hardware. See the
+[avatar docs](https://aj-dev-smith.github.io/microduck-mcp/avatar/).
+
+**Teach it something new.** `duck learn start` trains, exports, checks,
+evaluates and deploys a new behavior on the GPU box in one job. See the
+[training pipeline](https://aj-dev-smith.github.io/microduck-mcp/training-pipeline/).
+
 Design rationale (tools vs resources, structured output, error semantics) is
-documented in [docs/mcp-design-notes.md](docs/mcp-design-notes.md).
+documented in [docs/architecture/design-notes.md](docs/architecture/design-notes.md).
+The code layout, how to run the tests, and the conventions the code keeps
+are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documentation
+
+The full documentation lives at
+**https://aj-dev-smith.github.io/microduck-mcp/** — getting started, a guide
+per feature, the avatar and training-pipeline plans, and a reference for every
+CLI command, MCP tool, file format and the sim's socket protocol. It is built
+with [Zensical](https://zensical.org) from [`docs/`](docs/) and deployed by
+GitHub Actions on every push to `main`. To preview it locally:
+
+```bash
+uv sync --group docs                  # needs Python 3.11+
+uv run --group docs zensical serve    # http://localhost:8000
+```
 
 ## Setup
 
@@ -58,7 +85,7 @@ uv run duck-sim --rl-repo ../microduck_rl --policies ../microduck/policies
 Headless by default. To watch in the MuJoCo viewer (macOS needs `mjpython`):
 
 ```bash
-uv run mjpython -m microduck_mcp.sim_server --viewer \
+uv run mjpython -m microduck_mcp.sim.server --viewer \
     --rl-repo ../microduck_rl --policies ../microduck/policies
 ```
 
@@ -273,7 +300,7 @@ defaults as `duck-sim`) and leaves any sim you have running alone.
 The duck speaks, and its beak moves while it does:
 
 ```bash
-uv run mjpython -m microduck_mcp.sim_server --viewer   # watchable sim
+uv run mjpython -m microduck_mcp.sim.server --viewer   # watchable sim
 uv run duck say "hello A J — watch the beak"
 uv run duck say "now with chirps" --voice-bank bank/
 ```

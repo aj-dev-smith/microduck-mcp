@@ -1,0 +1,202 @@
+# The microduck-mcp documentation site.
+#
+#   uv sync --group docs
+#   uv run --group docs zensical serve          # live preview, http://localhost:8000
+#   uv run --group docs zensical build --strict # what CI runs
+#
+# Sources live under docs/. Two reference pages are generated from the code —
+# run `uv run --python 3.13 python scripts/docs/gen_reference.py` after
+# changing a CLI flag or an MCP tool (CI fails if you forget).
+
+[project]
+site_name = "microduck-mcp"
+site_description = "Drive the Pollen Robotics Microduck — simulated today, real tomorrow — from any MCP client."
+site_author = "AJ Smith"
+site_url = "https://aj-dev-smith.github.io/microduck-mcp/"
+copyright = "Apache-2.0 · Built on <a href=\"https://github.com/pollen-robotics/microduck\">microduck</a> and <a href=\"https://github.com/pollen-robotics/microduck_rl\">microduck_rl</a> by Pollen Robotics"
+
+repo_url = "https://github.com/aj-dev-smith/microduck-mcp"
+repo_name = "aj-dev-smith/microduck-mcp"
+edit_uri = "edit/main/docs/"
+
+docs_dir = "docs"
+site_dir = "site"
+
+extra_css = ["assets/stylesheets/duck.css"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    "getting-started/index.md",
+    { "Install" = "getting-started/install.md" },
+    { "Run the sim" = "getting-started/run-the-sim.md" },
+    { "First commands" = "getting-started/first-commands.md" },
+    { "Connect an agent" = "getting-started/connect-an-agent.md" },
+  ] },
+  { "Guides" = [
+    "guides/index.md",
+    { "Driving the duck" = "guides/driving.md" },
+    { "What the duck sees" = "guides/sensing.md" },
+    { "Behavior machines" = "guides/behavior-machines.md" },
+    { "Emotes" = "guides/emotes.md" },
+    { "Voice & chirps" = "guides/voice.md" },
+    { "Filming a match" = "guides/filming.md" },
+    { "The desktop pet" = "guides/desktop-pet.md" },
+    { "Training on the GPU box" = "guides/training.md" },
+    { "Judging clips" = "guides/judging.md" },
+    { "Policies (live brain swap)" = "guides/policies.md" },
+    { "The AX debug page" = "guides/ax-page.md" },
+  ] },
+  { "Avatar" = [
+    "avatar/index.md",
+    { "The Body contract" = "avatar/contract.md" },
+    { "Sim body" = "avatar/sim-body.md" },
+    { "Robot body" = "avatar/robot-body.md" },
+    { "Host media" = "avatar/media.md" },
+    { "Stepping in: duck-avatar & tools" = "avatar/daemon.md" },
+    { "Safety: leases & deadman" = "avatar/safety.md" },
+  ] },
+  { "Training pipeline" = [
+    "training-pipeline/index.md",
+    { "Stages" = "training-pipeline/stages.md" },
+    { "Job files" = "training-pipeline/job-files.md" },
+    { "Examples" = "training-pipeline/examples.md" },
+    { "What needs the box" = "training-pipeline/on-the-box.md" },
+  ] },
+  { "Real robot" = "real-robot/index.md" },
+  { "Reference" = [
+    "reference/index.md",
+    { "CLI" = "reference/cli.md" },
+    { "MCP tools" = "reference/mcp-tools.md" },
+    { "Machine TOML" = "reference/machine-toml.md" },
+    { "Emote TOML" = "reference/emote-toml.md" },
+    { "Sim socket protocol" = "reference/socket-protocol.md" },
+    { "Environment variables" = "reference/environment.md" },
+    { "Code map" = "reference/code-map.md" },
+  ] },
+  { "Architecture" = [
+    "architecture/index.md",
+    { "MCP design notes" = "architecture/design-notes.md" },
+  ] },
+  { "Roadmap" = "roadmap.md" },
+  { "Contributing" = "contributing.md" },
+]
+
+# Every link and anchor is checked; `zensical build --strict` turns any
+# finding into a failed build.
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+unresolved_references = true
+unresolved_footnotes = true
+unused_footnotes = true
+
+[project.theme]
+variant = "modern"
+language = "en"
+logo = "assets/duck-mark.svg"
+favicon = "assets/duck-mark.svg"
+features = [
+  "content.action.edit",
+  "content.action.view",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
+  "content.footnote.tooltips",
+  "content.tabs.link",
+  "content.tooltips",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.instant.progress",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[project.theme.font]
+text = "Nunito"
+code = "JetBrains Mono"
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+edit = "lucide/pencil"
+view = "lucide/eye"
+
+[project.theme.icon.admonition]
+note = "lucide/feather"
+tip = "lucide/lightbulb"
+warning = "lucide/triangle-alert"
+danger = "lucide/octagon-alert"
+example = "lucide/flask-conical"
+info = "lucide/info"
+
+# Three palettes: follow the OS, then explicit light ("daylight": a beak-yellow
+# header over warm paper) and dark ("night pitch": the sim's navy floor with a
+# yellow beak and a mint sole). Colours are defined in duck.css.
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to daylight"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to night pitch"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Follow the system"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/aj-dev-smith/microduck-mcp"
+name = "microduck-mcp on GitHub"
+
+[[project.extra.social]]
+icon = "lucide/bird"
+link = "https://github.com/pollen-robotics/microduck"
+name = "Pollen Robotics' Microduck"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}

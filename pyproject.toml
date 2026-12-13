@@ -35,6 +35,14 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-subtests>=0.13",
+    "ruff>=0.8",
+]
+# `uv run --group docs zensical serve` — the documentation site
+# (zensical.toml at the repo root, sources under docs/). Pinned exactly so a
+# local preview and the GitHub Pages build render the same site. zensical
+# needs Python 3.11+; the marker keeps the project itself installable on 3.10.
+docs = [
+    "zensical==0.1.6 ; python_full_version >= '3.11'",
 ]
 
 [project.urls]
@@ -43,10 +51,11 @@ Repository = "https://github.com/aj-dev-smith/microduck-mcp"
 Issues = "https://github.com/aj-dev-smith/microduck-mcp/issues"
 
 [project.scripts]
-duck-sim = "microduck_mcp.sim_server:main"
-duck = "microduck_mcp.client:main"
+duck-sim = "microduck_mcp.sim.server:main"
+duck = "microduck_mcp.cli:main"
 duck-mcp = "microduck_mcp.mcp_server:main"
-duck-pet = "microduck_mcp.pet_app:main"
+duck-pet = "microduck_mcp.pet.app:main"
+duck-avatar = "microduck_mcp.avatar.daemon:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -58,6 +67,31 @@ packages = ["src/microduck_mcp"]
 # `--scene desktop` reads scenes/scene_desktop.xml, so the wheel has to carry
 # it. It rides *inside* the package rather than at the wheel root — a
 # top-level `scenes/` would land loose in site-packages — and
-# sim_server.local_scenes_dir() looks there first.
+# sim.model.local_scenes_dir() looks there first.
 [tool.hatch.build.targets.wheel.force-include]
 "scenes" = "microduck_mcp/scenes"
+
+# Lint config. The code is hand-wrapped at 79 columns (PEP 8), so that is the
+# line length isort and any future formatter aim for — but long prose comments,
+# tables and URLs are deliberately allowed to run past it, so E501 is not
+# enforced. `ruff format` is not adopted: the code's hand alignment (column-
+# aligned imports and comments) is intentional and a reformat would churn
+# every file. Run: `uv run --group dev ruff check`.
+[tool.ruff]
+line-length = 79
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "B",   # bugbear
+    "UP",  # pyupgrade, for the py310 floor in requires-python
+]
+ignore = ["E501"]  # see the note above
+
+[tool.ruff.lint.isort]
+known-first-party = ["microduck_mcp"]
