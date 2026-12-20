@@ -6,7 +6,7 @@ has. Everything above this file â€” the avatar daemon, the MCP tools, the CLI â€
 is written against these types alone, which is what lets the same session
 drive the CPU sim today and the real Microduck the day it arrives.
 
-Conventions, inherited from the robot (microduck `duck-ipc-proto`, API 77) so
+Conventions, inherited from the robot (microduck `duck-ipc-proto`, API 79) so
 that nothing has to be translated twice:
 
 * SI units: metres, radians, seconds, m/s, rad/s.
