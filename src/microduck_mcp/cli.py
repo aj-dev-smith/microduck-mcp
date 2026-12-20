@@ -154,6 +154,7 @@ def main():
     # next to their implementations.
     from .avatar import cli as avatar_cli
     from .film import film
+    from .mind import cli as mind_cli
     from .train import learn, train
     from .voice import voice
     film.add_arguments(sub.add_parser("film",
@@ -170,6 +171,9 @@ def main():
     avatar_cli.add_arguments(sub.add_parser(
         "avatar", help="the avatar daemon: status, speak into its ear, "
         "follow its events"))
+    mind_cli.add_arguments(sub.add_parser(
+        "mind", help="Claude living in the duck on its own: start, status, "
+        "stop, tail"))
     args = p.parse_args()
 
     if args.command == "film":
@@ -184,6 +188,8 @@ def main():
         sys.exit(learn.run(args))
     if args.command == "avatar":
         sys.exit(avatar_cli.run(args))
+    if args.command == "mind":
+        sys.exit(mind_cli.run(args))
     if args.command == "pet" and args.action in ("up", "down", "status"):
         sys.exit(pet_launcher.run(args))
 

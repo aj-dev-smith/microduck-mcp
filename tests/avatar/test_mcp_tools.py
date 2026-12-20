@@ -105,3 +105,16 @@ class TestTools(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInheritedLease(unittest.TestCase):
+    def test_a_turn_process_inherits_the_mind_lease(self):
+        import os
+        with mock.patch.dict(os.environ, {"DUCK_AVATAR_LEASE": "MIND", "DUCK_AVATAR_SEQ": "42"}):
+            mcp_tools._held.update(lease=None, seq=0)
+            mcp_tools._inherit()
+            self.assertEqual(mcp_tools._held, {"lease": "MIND", "seq": 42})
+        with mock.patch.dict(os.environ, {"DUCK_AVATAR_LEASE": "M", "DUCK_AVATAR_SEQ": "x"}):
+            mcp_tools._inherit()
+            self.assertEqual(mcp_tools._held["seq"], 0)
+        mcp_tools._held.update(lease=None, seq=0)

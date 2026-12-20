@@ -19,6 +19,7 @@ Every call renews the lease. Stop calling and the duck stops on its own.
 
 from __future__ import annotations
 
+import os
 from typing import Any, Literal
 
 from mcp.server.mcpserver import Image
@@ -33,6 +34,23 @@ _ACT = ToolAnnotations(read_only_hint=False, destructive_hint=False,
                        idempotent_hint=False, open_world_hint=True)
 
 _held: dict = {"lease": None, "seq": 0}
+
+
+def _inherit() -> None:
+    """A process started by duck-mind for one model turn inherits the mind's
+    lease (DUCK_AVATAR_LEASE) instead of attaching: the mind keeps holding
+    the duck between turns, and the turn acts under the same lease. Its
+    observe cursor starts where the mind's was (DUCK_AVATAR_SEQ)."""
+    lease = os.environ.get("DUCK_AVATAR_LEASE")
+    if lease:
+        _held["lease"] = lease
+        try:
+            _held["seq"] = int(os.environ.get("DUCK_AVATAR_SEQ", "0"))
+        except ValueError:
+            _held["seq"] = 0
+
+
+_inherit()
 
 
 def _call(req: dict) -> dict:
