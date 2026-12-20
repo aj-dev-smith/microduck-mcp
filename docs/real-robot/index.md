@@ -15,7 +15,9 @@ in order, the first time the harness meets a real duck.
     them off, and correct this page, as you go.
 
 Throughout, the robot is `microduck@192.168.1.42`. Use your robot's user and
-address.
+address. On a shipping image ssh answers only over the head's USB-C link, at
+`microduck@192.168.42.1`, until you open it on Wi-Fi
+([step 1](#1-network-ssh-and-the-robot-group)).
 
 ## 0. Before power-on
 
@@ -32,6 +34,27 @@ address.
       [step 4](#4-the-ducks-own-brain-and-the-pad-off)).
 
 ## 1. Network, ssh and the `robot` group
+
+- [ ] **ssh on Wi-Fi is open.** A shipping image answers ssh only on the
+      head's USB-C link, `microduck@192.168.42.1`, never on Wi-Fi
+      (`upstream:docs/robot/duckctl.md`, microduck_yocto#110). Over Wi-Fi,
+      `duckctl ssh` stops with "refused ssh". There are three ways to open
+      it, and none of them works from Bluetooth, on purpose:
+
+    1. Hold the face button for 5 s (a pin through the hole). The duck
+       honks, and ssh is open on Wi-Fi for **30 minutes**, with the network
+       LED blinking blue. Holding again restarts the 30 minutes. Sessions
+       already open outlive them.
+    2. Over the USB-C link, `sudo touch /run/microduck-ssh-wifi`. It stays
+       open **until the next reboot**.
+    3. Flash the **dev image**, which keeps ssh open on Wi-Fi.
+
+    A reboot closes the first two. `ssh_forward` holds one session open for
+    as long as the body lives, so the 30 minutes don't cut a running
+    session. But if that ssh session drops after they've passed, a new one
+    is refused. For a long
+    session, use the second way, or run the harness over the USB-C link
+    (`robot+ssh://microduck@192.168.42.1`).
 
 - [ ] The robot is on your network and answers `ssh microduck@192.168.1.42`.
 - [ ] Key login works, so nothing waits at a password prompt:
@@ -56,6 +79,15 @@ address.
     By hand it is `sudo usermod -aG robot "$USER"`, then log out and back in
     (`upstream:docs/robot/install-by-hand.md`).
 
+    An OS update replaces `/etc` and the root filesystem; only
+    `/var/lib/robot`, its own partition, survives
+    (`upstream:docs/design/architecture.md`). Group membership lives in
+    `/etc/group`, so a `robot` group added by hand, and any file you left
+    outside `/var/lib/robot`, may be gone after an OS update
+    **(unverified: what the image's update keeps of users and groups)**.
+    If the body says "permission denied" after an update, check `id -nG`
+    first.
+
 - [ ] sshd allows unix-socket forwarding (`AllowStreamLocalForwarding`,
       which is on by default) **(unverified on the robot's image)**:
 
@@ -70,7 +102,8 @@ address.
 
 - [ ] What is running: `ssh microduck@192.168.1.42 robotctl version`. Keep
       the output for any report.
-- [ ] robotd's **API version** is 77 (or within 60 to 77+). `robotctl
+- [ ] robotd's **API version** is 79, release 0.25.0 (or anything from 60
+      up). `robotctl
       version` prints daemon versions, not the API number. Ask robotd
       directly, on the robot **(unverified: that python3 is on the image)**:
 
@@ -78,13 +111,13 @@ address.
     python3 - <<'PY'
     import json, socket
     s = socket.socket(socket.AF_UNIX); s.connect("/run/robotd.sock")
-    s.sendall(b'{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api_version":77}}\n')
+    s.sendall(b'{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api_version":79}}\n')
     print(s.makefile().readline())
     PY
     ```
 
     Or from the host once [step 5](#5-forward-the-sockets-to-the-host)
-    works: `body.hello["api_version"]`. If it isn't 77, `RobotdBody` logs one
+    works: `body.hello["api_version"]`. If it isn't 79, `RobotdBody` logs one
     warning and carries on, which is upstream's own rule. Below 60 it
     refuses. Update with `sudo robotctl update apply`.
 
@@ -140,7 +173,7 @@ Two upstream clients would fight an agent for the twist:
     ```bash
     ssh -N -T -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes \
         -L /tmp/duck-robotd.sock:/run/robotd.sock microduck@192.168.1.42 &
-    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api_version":77}}' \
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"hello","params":{"api_version":79}}' \
         | socat - UNIX-CONNECT:/tmp/duck-robotd.sock
     ```
 
@@ -159,7 +192,10 @@ body = open_body("robot+ssh://microduck@192.168.1.42")
       [step 9](#9-hearing). There is never `speaker` or `mic`.
 - [ ] `body.state()`: `upright` is true, `activity` is `held` or `standing`,
       `battery` is plausible, `healthy` is true, `controller` is `None`, and
-      `extra["api_version"]` is 77.
+      `extra["api_version"]` is 79.
+- [ ] `body.mode()` is `walk` for a duck on feet, `roller` for one on
+      wheels. The two behave differently from here on
+      ([Roller mode](../avatar/robot-body.md#roller-mode)).
 - [ ] Move the head by hand gently, with torque off. `state().head` follows
       in sign and magnitude **(unverified: joint sign conventions match the
       sim's)**.
@@ -168,6 +204,10 @@ body = open_body("robot+ssh://microduck@192.168.1.42")
       30° open)**.
 - [ ] `body.skills()` lists the robot's own names. Write them down: they are
       not the sim's.
+- [ ] `body.skill_errors()` is empty. A name there is a configured skill
+      whose file would not load: robotd left it out of `skills()`, refuses
+      it with that reason, and reports itself degraded. Fix or remove the
+      entry with `robotctl policy` before going on.
 
 ## 7. First motion, smallest steps
 
@@ -205,10 +245,23 @@ Leash on, hand near the switch. Each step is one call, then a look at
       off; 1.5 s later the body may drive again, but does not resume by
       itself.
 - [ ] **Sit and stand.** `body.do("sit_toggle")` twice, if the robot lists it.
+      A roller doesn't sit ("roller mode does not sit — the wheels cannot
+      take the seat"), so `skills()` leaves `sit_toggle` out while it
+      stands.
 - [ ] **A fall.** Tip it over gently onto the soft surface.
-      `state().upright` goes false and `activity` reads `fallen`. Note what
-      the robot does next, and compare with the sim's
+      `state().upright` goes false and `activity` reads `fallen`. It may read
+      `falling` first, while robotd goes soft through a fall it saw coming,
+      and `getting_up` while it poses the robot back to standing. Note what
+      the robot does next, and
+      compare with the sim's
       [getup brain](../guides/policies.md#falls-you-can-recover-from).
+- [ ] **A roller's fall**, on a roller. It gets up with the walking gait
+      while robotd ignores the agent's twist and head (the mouth still
+      works). `state().activity` reads `getting_up` and
+      `extra["twist_withheld"]` is true, then it goes back to rolling once
+      the robot has been upright for 1 s. Check that the get-up shows as
+      `policy: "stand"` in `robotctl monitor --json`, the one thing the body
+      reads it from **(unverified on hardware)**.
 
 ## 8. Camera
 
@@ -223,12 +276,20 @@ Leash on, hand near the switch. Each step is one call, then a look at
       camera_http="http://127.0.0.1:18080/frame").frame()` returns a PNG.
 - [ ] Time a frame. mediad waits for a fresh capture (5 s at most), so
       expect a fraction of a second, not a video rate.
+- [ ] mediad restarts itself when its WebRTC sink stops taking frames for
+      10 s (`upstream:mediad/src/wedge.rs`), and systemd brings it back 5 s
+      later. `frame()` retries once after 1 s, so a frame asked for during a
+      restart may still fail with a retryable error. Ask again a few seconds
+      later.
 
 ## 9. Hearing
 
 - [ ] Turn the microphone worker on. `[audio] pet_detect` is off by default
       upstream (`upstream:robotd-params/src/lib.rs`, `AudioParams`): run
       `sudo robotctl configure`, set it to true, and let it restart robotd.
+      `robotctl configure` writes `/var/lib/robot/robotd.toml`, which
+      survives OS updates. A hand edit to `/etc/robot/robotd.toml` does not:
+      an OS update replaces that file (`upstream:docs/design/architecture.md`).
 - [ ] `hearing` now appears in `robotctl monitor --json`, and
       `body.channels()` includes `hearing`. Reopen the body: the channel set
       is read from the first frames.
@@ -282,30 +343,39 @@ Checks:
 robotd loads only files already on the robot. `robotctl` fetches and
 installs them (`upstream:docs/robot/cheatsheet.md`).
 
-- [ ] Copy your export over and load it into a slot:
+- [ ] Copy your export over and load it into a slot. Put it under
+      `/var/lib/robot`, the only tree an OS update keeps:
 
     ```bash
-    scp walk65.onnx microduck@192.168.1.42:/home/microduck/
-    ssh microduck@192.168.1.42 sudo robotctl policy load walk /home/microduck/walk65.onnx
+    scp walk65.onnx microduck@192.168.1.42:/tmp/
+    ssh microduck@192.168.1.42 'sudo install -D -m 644 /tmp/walk65.onnx /var/lib/robot/mine/walk65.onnx && sudo robotctl policy load walk /var/lib/robot/mine/walk65.onnx'
     ```
 
     If the robot is walking, it goes to its home pose, loads, and drives
     again. Otherwise nothing moves, and the swap happens underneath. The
     file has to stay there: a slot whose file disappears falls back at the
-    next boot.
+    next boot. Upstream's own cheatsheet loads from `/home/microduck`, but
+    on the shipping image `/` is read-only and the rest of `/var/lib` is in
+    RAM, and whether a home directory survives an OS update is
+    **(unverified)**. `/var/lib/robot/mine/` is this page's choice of
+    directory, not upstream's.
 
 - [ ] Or from the Hub: `sudo robotctl policy load walk org/name[@rev]`.
+      Hub policies land in `/var/lib/robot/policies/`, so they survive
+      updates too.
       Repos outside `pollen-robotics` need `policy.allow_community = true`
       (`sudo robotctl configure`). Nobody verifies community policies, so
       have the robot on its stand the first time.
 - [ ] A one-shot skill: `sudo robotctl policy add <name> <file|repo>` (with
       `--hold`, `--command`, `--command-min/--command-max` as its manifest
       needs), then `body.skills()` lists it and `body.do("<name>")` runs it.
+      If its file won't load, robotd drops that skill alone: it is missing
+      from `body.skills()` and `body.skill_errors()` says why.
 - [ ] Undo: `sudo robotctl policy reset walk`, or with no slot for all
       seven.
 - [ ] From the agent's side, `body.policies()` reads the same table, and
-      `body.policy_load("walk", "/home/microduck/walk65.onnx")` does the
-      load for a file already on the robot.
+      `body.policy_load("walk", "/var/lib/robot/mine/walk65.onnx")` does
+      the load for a file already on the robot.
 
 ## Audio: what is missing, and what to do
 
@@ -387,7 +457,8 @@ on the real unit:
       the agent asks.
 - [ ] A human takeover works: the pad comes on and the robot stops at once.
       Someone who can reach the pad (or the power switch) is around.
-- [ ] Autonomy is off, and `close()` puts it back as it was.
+- [ ] Autonomy is off, and `close()` puts it back as it was. (A roller has
+      none: robotd refuses it in roller mode.)
 - [ ] A fall is detected (`upright` false) and the agent's loop reacts by
       stopping, not by pushing on.
 - [ ] Speed limits are agreed: the envelope's `wz` limit (1.0 rad/s, the
@@ -415,6 +486,10 @@ Write the answer next to each, with the date:
 - Are hello client names unique? Two agents both called `avatar` would not
   yield to each other, so give each its own `client=`.
 - Does a 65-wide policy trained here walk like it does in the sim?
+- On a roller, does the get-up after a fall show as `policy: "stand"` on
+  the stream, and nothing else does?
+- Does the `robot` group membership, and anything outside
+  `/var/lib/robot`, survive an OS update?
 
 ## Record what you learn
 

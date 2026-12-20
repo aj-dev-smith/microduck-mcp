@@ -16,7 +16,7 @@ This page documents contract version **1** (`CONTRACT_VERSION`).
 
 ## Conventions
 
-Inherited from the robot (microduck's `duck-ipc-proto`, API 77) so nothing has
+Inherited from the robot (microduck's `duck-ipc-proto`, API 79) so nothing has
 to be translated twice:
 
 - **SI units:** metres, radians, seconds, m/s, rad/s.
