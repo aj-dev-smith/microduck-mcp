@@ -11,7 +11,7 @@ one more unprivileged intent client, and the robot's own safety (the fall
 reflex, the joint clamps, the deadman) sits under it unchanged.
 
 Facts this file relies on, with where upstream states them (paths are in
-the microduck repo; API_VERSION 77):
+the microduck repo; API_VERSION 79, release 0.25.0):
 
 * Wire format, ids, error codes, every params/result shape:
   `duck-ipc-proto/src/lib.rs`. Params structs deny unknown fields, so a
@@ -42,10 +42,28 @@ the microduck repo; API_VERSION 77):
 * Hearing is `robot.state.hearing {petting, noises, voices}`: a level and
   two counters that start at zero with `robotd` and count everything the
   microphone heard, the duck's own voice included (v60, `HearingState`).
+* A configured skill whose file will not load is left out alone (v79):
+  it is missing from `do_names` and from `robot.subscribe`'s `skills`,
+  `robot.skills` lists it with `error` (`SkillParams.error`), and
+  `robot.do` refuses it with that reason (`dropped_skill`,
+  `robotd/src/main.rs`).
+* Roller mode (`[policy] mode = "roller"`, `PoliciesResult.mode`):
+  `robot.autonomous {active: true}` is refused (`ROLLER_NOT_AUTONOMOUS`),
+  `robot.do sit_toggle` on a standing roller is refused
+  (`control::ROLLER_NO_SIT`, `pose_refusal`), and the standing network is
+  reserved for getting up after a fall (`reserve_stand_for_getup`,
+  `set_standing_disabled`): it never drives otherwise, so on a roller the
+  stream's `policy` reads `stand` only while the walking gait is getting the
+  robot up -- with the client's twist, head and body withheld and the mouth
+  live (`Controller::route`, `robotd/src/control.rs`). `move.applied` is the
+  loop's command, not the network's, so it does not show the withholding.
 * The camera is `mediad`'s `media.frame` on `/run/mediad/media.sock`: a
   JSON-RPC header (`MediaFrameHeader`), then exactly `bytes` raw UYVY bytes,
   one frame per connection (`mediad/src/frame.rs`). Colour conversion and
-  the mount rotation follow `uyvy/src/lib.rs`, `rgb_from_uyvy`.
+  the mount rotation follow `uyvy/src/lib.rs`, `rgb_from_uyvy`. mediad
+  exits when its WebRTC sink takes no frame for 10 s (`mediad/src/wedge.rs`)
+  and systemd starts it again (`Restart=always`, `RestartSec=5s`), so a
+  frame call can fail for a few seconds and then work.
 
 What the robot cannot do, and so this body never claims: it has no API to
 play arbitrary audio (robotd owns the PCM device and plays only its voice
@@ -76,12 +94,15 @@ from ..contract import BodyError, Channel, Heard, HeardKind
 log = logging.getLogger(__name__)
 
 # The protocol version this client was written against, sent in `hello`.
-API_VERSION = 77
+API_VERSION = 79
 # The oldest robotd this body will drive. v60 added `hello.client` and
 # `move.source`; without them a gamepad taking over is invisible, and an
 # agent that cannot see a human take over would fight them. (A v59 robotd
 # refuses a hello carrying `client` with INVALID_PARAMS anyway.)
 MIN_API_VERSION = 60
+
+# PoliciesResult.mode / ModeResult.mode for a robot on wheels.
+ROLLER = "roller"
 
 DEFAULT_SOCKET = "/run/robotd.sock"          # duck_ipc_proto::socket::ROBOT
 MEDIA_SOCKET = "/run/mediad/media.sock"      # duck_ipc_proto::socket::MEDIA
@@ -185,7 +206,8 @@ class RobotdBody:
                  camera_http: str | None = None, transport=None,
                  auto_enable: bool = True, take_autonomy: bool = True,
                  strict_api: bool = False, reconnect: bool = True,
-                 health_ttl: float = 2.0, enable_timeout: float = 8.0):
+                 health_ttl: float = 2.0, enable_timeout: float = 8.0,
+                 frame_retry_s: float = 1.0):
         if not 1.0 / move_hz <= DEADMAN_S / 4:
             raise ValueError(
                 f"move_hz={move_hz} resends a twist every "
@@ -211,6 +233,7 @@ class RobotdBody:
         self.reconnect = reconnect
         self.health_ttl = health_ttl
         self.enable_timeout = enable_timeout
+        self.frame_retry_s = frame_retry_s
         self._connect_fn = transport or _unix_connect
         self.camera_http = camera_http
         if camera_sock is _AUTO:
@@ -237,6 +260,10 @@ class RobotdBody:
         self._state_t = 0.0
         self._health: dict | None = None
         self._health_t = 0.0
+        # robot.policies, cached like health: the mode (walk or roller) and
+        # whether the duck is in its seat, neither of which is on the stream.
+        self._policies: dict | None = None
+        self._policies_t = 0.0
         self.reconnects = 0
 
         # What we are holding.
@@ -344,6 +371,10 @@ class RobotdBody:
         sub = self._request("robot.subscribe", {"hz": self.state_hz})
         with self._lock:
             self._subscribed = sub if isinstance(sub, dict) else {}
+        try:
+            self.policies()               # the mode, before the first frame
+        except BodyError as e:
+            log.debug("robot.policies: %s", e.reason)
 
     def _read(self, conn: socket.socket, gen: int) -> None:
         f = conn.makefile("rb")
@@ -395,6 +426,7 @@ class RobotdBody:
             self._head_target = None
             self._enabled_once = False   # robotd may have restarted limp
             self._subscribed = {}
+            self._policies = None        # and in another mode
             closing = self._closing
         if conn is not None:
             try:
@@ -623,7 +655,9 @@ class RobotdBody:
     def _take_autonomy(self) -> None:
         # autod yields to padd and to nobody else, so with the duck on its
         # own it would fight us. Switch it off while we drive and put it
-        # back on close: it is the owner's setting, not ours.
+        # back on close: it is the owner's setting, not ours. A roller never
+        # has it on (robotd refuses it, and a switch to roller turns it
+        # off), so there is nothing to take there.
         mode = self._request("robot.mode") or {}
         if mode.get("autonomous"):
             self._intent_call("robot.autonomous", {"active": False})
@@ -672,6 +706,10 @@ class RobotdBody:
             health = self.health()
         except BodyError:
             health = {}
+        try:
+            self._cached_policies()
+        except BodyError:
+            pass                          # mode unknown: read as walk
         return self._to_state(s, health)
 
     def _to_state(self, s: dict, health: dict) -> c.BodyState:
@@ -685,10 +723,26 @@ class RobotdBody:
         if len(joints) > MOUTH_JOINT:
             mouth = c.clamp((joints[MOUTH_JOINT] - MOUTH_CLOSED_RAD) /
                             (MOUTH_OPEN_RAD - MOUTH_CLOSED_RAD), 0.0, 1.0)
-        if safety.get("fallen"):
+        mode = self.mode()
+        # A roller reserves its standing network for getting up after a
+        # fall, so `stand` on a roller is that get-up and nothing else:
+        # robotd is ignoring the client's twist, head and body meanwhile.
+        getting_up = (mode == ROLLER and policy == "stand" and
+                      not safety.get("picked_up"))
+        if getting_up or policy == "limp_pose":
+            # limp_pose: the limp-fall sequence posing a landed robot back
+            # to standing, before the standing network takes it.
+            activity = "getting_up"
+        elif safety.get("fallen"):
             activity = "fallen"
+        elif policy == "limp_fall":
+            # Soft through a fall the predictor saw coming, before the
+            # fall verdict: not a trick, or a fall would look like one.
+            activity = "falling"
         elif safety.get("picked_up"):
             activity = "picked_up"
+        elif policy == "rest":
+            activity = "resting"          # the shutdown, seat to rest pose
         elif policy in ("walk", "stand"):
             activity = ("walking" if any(abs(v) > 1e-3 for v in applied)
                         else "standing")
@@ -710,12 +764,15 @@ class RobotdBody:
             "limp": safety.get("limp"),
             "gravity": safety.get("gravity"),
             "autonomous": bool(s.get("autonomous")),
+            "mode": mode or None,
             "loop_hz": (s.get("loop") or {}).get("hz"),
             "robot_t": s.get("t"),
             "api_version": self.hello.get("api_version"),
             "daemon_version": self.hello.get("daemon_version"),
             "reconnects": self.reconnects,
         }
+        if getting_up:
+            extra["twist_withheld"] = True
         if s.get("hearing") is not None:
             extra["hearing"] = dict(s["hearing"])
         for key in ("degraded", "reason", "cpu_temp_c"):
@@ -750,6 +807,28 @@ class RobotdBody:
         with self._lock:
             self._health, self._health_t = h, time.monotonic()
         return h
+
+    def _cached_policies(self) -> dict:
+        """robot.policies, reused for `health_ttl` like robot.health: the
+        mode and the seat are asked on every state() and do(), and change
+        only when somebody switches mode or sits the duck."""
+        with self._lock:
+            if (self._policies is not None and
+                    time.monotonic() - self._policies_t < self.health_ttl):
+                return self._policies
+        return self.policies()
+
+    def _remember_policies(self, p: dict) -> dict:
+        with self._lock:
+            self._policies, self._policies_t = p, time.monotonic()
+        return p
+
+    def mode(self) -> str:
+        """`walk` or `roller` (PoliciesResult.mode) as last read, or ""
+        before robot.policies has answered. Read from the cache only, so
+        it never blocks; state() keeps it fresh."""
+        with self._lock:
+            return str((self._policies or {}).get("mode") or "")
 
     def move(self, vx: float, vy: float = 0.0, wz: float = 0.0) -> None:
         self._claim("move")
@@ -815,7 +894,13 @@ class RobotdBody:
         """The names robot.do answers to, in robotd's own order
         (`do_names` in robotd/src/main.rs): ground_pick and sit_toggle
         when their networks are loaded, then the configured one-shots and
-        the emotions, as robot.subscribe's acknowledgement lists them."""
+        the emotions, as robot.subscribe's acknowledgement lists them.
+
+        A configured skill whose file would not load is not among them
+        (v79): see skill_errors(). On a roller standing on its wheels
+        `sit_toggle` is left out too, because robotd refuses it there
+        (ROLLER_NO_SIT); a roller in its seat may still stand up with it.
+        """
         with self._lock:
             sub = dict(self._subscribed)
         if not sub:
@@ -826,10 +911,33 @@ class RobotdBody:
         names = []
         if sub.get("ground_pick"):
             names.append("ground_pick")
-        if sub.get("sitstand"):
+        if sub.get("sitstand") and self._can_sit_toggle():
             names.append("sit_toggle")
         names += [n for n in sub.get("skills", []) if n not in names]
         return names
+
+    def _can_sit_toggle(self) -> bool:
+        try:
+            pol = self._cached_policies()
+        except BodyError:
+            return True                   # can't tell: let robotd say
+        return pol.get("mode") != ROLLER or bool(pol.get("sitting"))
+
+    def skill_errors(self) -> dict[str, str]:
+        """Configured skills robotd left out because their file would not
+        load, with robotd's reason (robot.skills, `SkillParams.error`, v79).
+        Such a skill is missing from skills() and robot.do refuses it; it
+        stays out until its entry is fixed or removed (`robotctl policy`).
+        Empty from a robotd too old to say."""
+        try:
+            r = self._request("robot.skills") or {}
+        except BodyError as e:
+            if getattr(e, "code", None) == METHOD_NOT_FOUND:
+                return {}
+            raise
+        return {str(sk.get("name")): str(sk["error"])
+                for sk in r.get("skills") or []
+                if isinstance(sk, dict) and sk.get("error")}
 
     def do(self, skill: str, command=None) -> dict:
         """Run a one-shot skill (or toggle sit/stand).
@@ -846,6 +954,17 @@ class RobotdBody:
         self._claim("do")
         known = self.skills()
         if known and skill not in known:
+            # Before enabling anything: a skill that would not load is
+            # refused by robotd only once the robot is up and home, and
+            # standing a duck up to be told no is motion nobody asked for.
+            try:
+                broken = self.skill_errors().get(skill)
+            except BodyError:
+                broken = None
+            if broken:
+                raise BodyError(f"robotd cannot run {skill!r}: it is "
+                                f"configured but its policy would not "
+                                f"load: {broken}")
             raise BodyError(f"robotd has no skill {skill!r}; it has "
                             f"{', '.join(known)}")
         enabled_now = False
@@ -868,13 +987,16 @@ class RobotdBody:
             # A refusal that expires on its own (PoliciesResult.homed doc).
             self._wait_homed()
             res = self._intent_call("robot.do", params)
+        finally:
+            with self._lock:
+                self._policies = None     # a sit_toggle moves the seat
         return {"accepted": True, "skill": skill, "enabled": enabled_now,
                 **({"reason": res["reason"]} if res.get("reason") else {})}
 
     def _wait_homed(self) -> None:
         deadline = time.monotonic() + self.enable_timeout
         while True:
-            homed = (self._request("robot.policies") or {}).get("homed")
+            homed = self.policies().get("homed")
             if homed is None or homed:     # None: a robotd too old to say
                 return
             if time.monotonic() > deadline:
@@ -894,15 +1016,18 @@ class RobotdBody:
         self._intent_call("robot.sound", {"tag": tag})
 
     def set_autonomous(self, on: bool) -> None:
-        """robot.autonomous: the duck's own brain (autod) on or off."""
+        """robot.autonomous: the duck's own brain (autod) on or off. A
+        roller refuses `on` ("does not run in roller mode yet"), and the
+        refusal is passed on."""
         self._intent_call("robot.autonomous", {"active": bool(on)})
         with self._lock:
             self._restore_autonomy = False
             self._autonomy_checked = True
 
     def policies(self) -> dict:
-        """robot.policies: what each slot runs, the skills, homed/sitting."""
-        return self._request("robot.policies") or {}
+        """robot.policies: the mode, what each slot runs, the skills,
+        homed/sitting."""
+        return self._remember_policies(self._request("robot.policies") or {})
 
     def policy_load(self, slot: str | None, path: str | None) -> dict:
         """robot.loadPolicy: put an .onnx *already on the robot* in a slot
@@ -920,6 +1045,13 @@ class RobotdBody:
                             "file into every slot")
         return self._intent_call("robot.loadPolicy",
                                  {"slot": slot, "path": path})
+
+    def _mode_now(self) -> str:
+        """The mode from a fresh read, "" if robotd will not say."""
+        try:
+            return str(self.policies().get("mode") or "")
+        except BodyError:
+            return ""
 
     # ---------------- camera ----------------
 
@@ -944,7 +1076,27 @@ class RobotdBody:
 
     def frame(self) -> c.Frame:
         """One fresh head-camera frame as a JPEG (mediad media.frame), or
-        mediad's own upright PNG from its HTTP console as a fallback."""
+        mediad's own upright PNG from its HTTP console as a fallback.
+
+        Tried twice, `frame_retry_s` apart, when every route fails: mediad
+        restarts itself when its WebRTC sink wedges (10 s with no frame
+        taken, `mediad/src/wedge.rs`), and a call that lands in the gap
+        finds no socket. systemd waits 5 s before starting it again, so a
+        failure after the retry stays retryable."""
+        try:
+            return self._frame_once()
+        except c.Unsupported:
+            raise
+        except BodyError as e:
+            if not self.frame_retry_s or self._closing:
+                raise
+            log.info("no camera frame (%s); once more in %.1f s",
+                     e.reason, self.frame_retry_s)
+        if self._wake.wait(self.frame_retry_s):
+            raise BodyError("body is closed")
+        return self._frame_once()
+
+    def _frame_once(self) -> c.Frame:
         errors = []
         if self.camera_sock:
             try:
@@ -976,7 +1128,13 @@ class RobotdBody:
                 self.stop()
             except BodyError:
                 pass
-            if restore:
+            if restore and self._mode_now() == ROLLER:
+                # Somebody switched to roller while we drove, which
+                # switches the duck's own brain off; robotd would refuse
+                # it back on, and it is theirs to turn on in walk mode.
+                log.warning("not switching the duck's own brain back on: "
+                            "the robot is in roller mode now")
+            elif restore:
                 try:
                     self._intent_call("robot.autonomous", {"active": True})
                 except BodyError:

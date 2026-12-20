@@ -2,7 +2,8 @@
 
 Faithful where RobotdBody depends on it, and small everywhere else. Every
 message shape is transcribed from the upstream Rust types rather than
-guessed; paths below are in github.com/pollen-robotics/microduck at API 77:
+guessed; paths below are in github.com/pollen-robotics/microduck at API 79
+(release 0.25.0):
 
 * Framing, ids, errors: `duck-ipc-proto/src/lib.rs` -- `Request`,
   `Response`, `Error`, `mod code`. Params structs `deny_unknown_fields`, so
@@ -29,6 +30,16 @@ guessed; paths below are in github.com/pollen-robotics/microduck at API 77:
   emotions); the fallback skills `kick_left`, `kick_right`, `roulade`
   (`robotd-params`, `resolved_skills`); the emotions shipped in
   `robotd/emotions/`.
+* A configured skill whose file would not load (v79): left out of
+  `do_names` and the subscribe `skills`, listed by `robot.skills` with
+  `error` (`skills_report`, `SkillParams.error`), and refused by `robot.do`
+  in `dropped_skill`'s words, after the checks that come first.
+* Roller mode (`mode="roller"`): `robot.autonomous {active: true}` refused
+  (`ROLLER_NOT_AUTONOMOUS`), `sit_toggle` refused on a standing roller
+  (`pose_refusal`, `control::ROLLER_NO_SIT`), and the standing network
+  reserved for getting up: a driving roller reports `walk` at any twist,
+  and `stand` only during `get_up()` (`Controller::route` in
+  `robotd/src/control.rs`; `move.applied` stays the loop's command).
 * mediad: `mediad/src/frame.rs` -- hello, then `media.frame` answered with a
   `MediaFrameHeader` line and exactly `bytes` raw UYVY bytes, then the
   connection ends.
@@ -47,7 +58,13 @@ import socket
 import threading
 import time
 
-API_VERSION = 77
+API_VERSION = 79
+
+# robotd's own words: robotd/src/main.rs, robotd/src/control.rs.
+ROLLER_NOT_AUTONOMOUS = ("the duck on its own does not run in roller mode "
+                         "yet — switch to walk first")
+ROLLER_NO_SIT = ("roller mode does not sit — the wheels cannot take the "
+                 "seat")
 
 PARSE_ERROR = -32700
 METHOD_NOT_FOUND = -32601
@@ -107,8 +124,12 @@ class _Conn:
 class FakeRobotd:
     """robotd's socket, the subset RobotdBody speaks, with real semantics.
 
-    Test hooks: `fall()`, `pet()`, `noise()`, `voice()`, `drop_clients()`,
-    and `snapshot()` for what the control loop would apply right now.
+    Test hooks: `fall()`, `get_up()`, `pet()`, `noise()`, `voice()`,
+    `drop_clients()`, and `snapshot()` for what the control loop would apply
+    right now.
+
+    `skills` holds names, or `{"name": ..., "error": ...}` for a configured
+    skill whose file would not load.
     """
 
     def __init__(self, path: str, *, api_version: int = API_VERSION,
@@ -116,7 +137,8 @@ class FakeRobotd:
                  homing_s: float = 0.15, has_voice: bool = True,
                  hearing: bool = True, skills=("kick_left", "kick_right",
                                                "roulade"),
-                 emotions=EMOTIONS, ranges=None, autonomous: bool = False):
+                 emotions=EMOTIONS, ranges=None, autonomous: bool = False,
+                 mode: str = "walk"):
         self.path = path
         self.api_version = api_version
         self.deadman_s = deadman_s
@@ -124,7 +146,20 @@ class FakeRobotd:
         self.homing_s = homing_s
         self.has_voice = has_voice
         self.hearing_on = hearing
-        self.skill_names = list(skills)
+        self.mode = mode
+        self.skill_names = []                # what robot.do answers to
+        self.skill_errors = {}               # configured, would not load
+        self.configured = []                 # robot.skills' order
+        for sk in skills:
+            if isinstance(sk, dict):
+                self.configured.append(sk["name"])
+                if sk.get("error"):
+                    self.skill_errors[sk["name"]] = sk["error"]
+                    continue
+                self.skill_names.append(sk["name"])
+            else:
+                self.configured.append(sk)
+                self.skill_names.append(sk)
         self.emotions = list(emotions)
         self.ranges = dict(ranges or {})   # skill -> (min[3], max[3])
 
@@ -140,7 +175,8 @@ class FakeRobotd:
         self.homed_at: float | None = None   # None: never homed
         self.sitting = False
         self.fallen = False
-        self.autonomous = autonomous
+        self.getting_up = False
+        self.autonomous = autonomous and mode != "roller"
         self.skill_until = 0.0
         self.skill_name = ""
         self.position = [0.0, 0.0, 0.0]
@@ -178,6 +214,11 @@ class FakeRobotd:
     def fall(self, fallen: bool = True) -> None:
         with self.lock:
             self.fallen = fallen
+
+    def get_up(self, on: bool = True) -> None:
+        """A roller getting up with the walking gait after a fall."""
+        with self.lock:
+            self.getting_up = on
 
     def pet(self, on: bool = True) -> None:
         with self.lock:
@@ -345,7 +386,8 @@ class FakeRobotd:
             elif method == "robot.sound":
                 self.sounds.append(p["tag"])
             elif method == "robot.do":
-                if self.enabled and self.homed():
+                if (self.enabled and self.homed() and
+                        self._pose_refusal(p["skill"]) is None):
                     self._queue(p["skill"])
             else:
                 return False
@@ -354,6 +396,12 @@ class FakeRobotd:
     def _known(self) -> list[str]:
         return (["ground_pick", "sit_toggle"] + self.skill_names +
                 self.emotions)
+
+    def _pose_refusal(self, skill: str):
+        if (skill == "sit_toggle" and self.mode == "roller" and
+                not self.sitting):
+            return ROLLER_NO_SIT
+        return None
 
     def _queue(self, skill: str) -> bool:
         if skill not in self._known():
@@ -422,7 +470,7 @@ class FakeRobotd:
                                  "battery": {"volts": 7.6, "percent": 62.0},
                                  "bus": {"failures": 0}})
             if method == "robot.policies":
-                return _ok(rid, {"mode": "walk", "enabled": True,
+                return _ok(rid, {"mode": self.mode, "enabled": True,
                                  "slots": [{"slot": s, "path":
                                             f"/opt/robot/policies/{s}.onnx",
                                             "origin": "official",
@@ -432,15 +480,22 @@ class FakeRobotd:
                                  "homed": self.homed(),
                                  "sitting": self.sitting})
             if method == "robot.skills":
-                return _ok(rid, {"skills": [{"name": n, "duration": 0.5}
-                                            for n in self.skill_names],
+                entries = []
+                for n in self.configured:
+                    e = {"name": n, "duration": 0.5}
+                    if n in self.skill_errors and self.api_version >= 79:
+                        e["error"] = self.skill_errors[n]
+                    entries.append(e)
+                return _ok(rid, {"skills": entries,
                                  "built_in": ["ground_pick", "sit_toggle"]})
             if method == "robot.mode":
-                r = {"mode": "walk"}
+                r = {"mode": self.mode}
                 if self.autonomous:
                     r["autonomous"] = True
                 return _ok(rid, r)
             if method == "robot.autonomous":
+                if p["active"] and self.mode == "roller":
+                    return _ok(rid, _refused(ROLLER_NOT_AUTONOMOUS))
                 self.autonomous = bool(p["active"])
                 return _ok(rid, {"accepted": True})
             if method == "robot.loadPolicy":
@@ -467,6 +522,9 @@ class FakeRobotd:
         if not self.homed():
             return _refused("the robot is still going to its home pose; "
                             "try again in a moment")
+        pose = self._pose_refusal(skill)
+        if pose is not None:
+            return _refused(pose)
         if command is not None:
             if skill not in self.ranges:
                 return _refused(f"{skill}: it declares no command range, so "
@@ -478,8 +536,12 @@ class FakeRobotd:
                     return _refused(f"{skill}: command {axis} is {v}, "
                                     f"outside the allowed {a} to {b}")
         if not self._queue(skill):
-            return _refused(f"no skill named {skill!r}; this robot has "
-                            f"{', '.join(self._known())}")
+            if skill in self.skill_errors:   # dropped_skill
+                return _refused(f"{json.dumps(skill)} is configured but its "
+                                f"policy would not load: "
+                                f"{self.skill_errors[skill]}")
+            return _refused(f"no skill named {json.dumps(skill)}; this "
+                            f"robot has {', '.join(self._known())}")
         return {"accepted": True}
 
     # ---------------- the control loop ----------------
@@ -497,6 +559,10 @@ class FakeRobotd:
                 policy = "homing"
             elif now < self.skill_until:
                 policy = self.skill_name
+            elif self.mode == "roller":
+                # The standing network is the get-up's alone; the client's
+                # twist is withheld from it, not from `applied`.
+                policy = "stand" if self.getting_up else "walk"
             else:
                 policy = "walk" if any(applied) else "stand"
             # Odometry: integrate what was applied (OdomState).
@@ -613,7 +679,12 @@ def uyvy_pattern(width: int, height: int) -> bytes:
 
 
 class FakeMediad:
-    """mediad's media.frame endpoint (mediad/src/frame.rs)."""
+    """mediad's media.frame endpoint (mediad/src/frame.rs).
+
+    `restart(gap_s)` is mediad exiting and systemd bringing it back: the
+    socket is gone for `gap_s`, then served again (`mediad/src/wedge.rs`,
+    `Restart=always` in mediad.service).
+    """
 
     def __init__(self, path: str, width: int = 16, height: int = 8,
                  rotate: int = 0, fail: bool = False):
@@ -622,17 +693,31 @@ class FakeMediad:
         self.fail = fail
         self.data = uyvy_pattern(width, height)
         self.served = 0
-        if os.path.exists(path):
-            os.unlink(path)
-        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.listener.bind(path)
-        self.listener.listen(4)
-        threading.Thread(target=self._accept, daemon=True).start()
+        self._listen()
 
-    def _accept(self) -> None:
+    def _listen(self) -> None:
+        if os.path.exists(self.path):
+            os.unlink(self.path)
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(self.path)
+        self.listener.listen(4)
+        threading.Thread(target=self._accept, args=(self.listener,),
+                         daemon=True).start()
+
+    def restart(self, gap_s: float) -> threading.Thread:
+        self.close()
+
+        def back():
+            time.sleep(gap_s)
+            self._listen()
+        t = threading.Thread(target=back, daemon=True)
+        t.start()
+        return t
+
+    def _accept(self, listener) -> None:
         while True:
             try:
-                sock, _ = self.listener.accept()
+                sock, _ = listener.accept()
             except OSError:
                 return
             threading.Thread(target=self._serve, args=(sock,),

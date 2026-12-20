@@ -96,8 +96,10 @@ def test_handshake_names_itself_then_subscribes(make):
     assert b.hello["api_version"] == rd.API_VERSION
     first = f.calls[0]
     assert first[1] == "hello"
-    assert first[2] == {"api_version": 77, "client": "agent-7"}
+    assert first[2] == {"api_version": 79, "client": "agent-7"}
     assert f.calls[1][1:3] == ("robot.subscribe", {"hz": 20})
+    assert f.calls[2][1] == "robot.policies"  # the mode, read up front
+    assert b.mode() == "walk"
     # Every request carries an object for params, unit calls included:
     # robotd decodes no params struct from null.
     b.health()
@@ -243,8 +245,9 @@ def test_do_enables_once_waits_for_home_then_runs(make):
     assert r["accepted"] and r["enabled"]
     assert f.dos == [{"skill": "kick_left"}]
     methods = f.methods("avatar")
-    assert methods.index("robot.enable") < methods.index("robot.do")
-    assert "robot.policies" in methods       # polled homed
+    enable = methods.index("robot.enable")
+    assert enable < methods.index("robot.do")
+    assert "robot.policies" in methods[enable:]   # polled homed
     r = b.do("yes")
     assert not r["enabled"]
     assert f.methods("avatar").count("robot.enable") == 1
@@ -288,6 +291,128 @@ def test_skill_list_in_robotds_order(make):
     with pytest.raises(BodyError, match="no skill 'moonwalk'"):
         b.do("moonwalk")
     assert "robot.do" not in f.methods("avatar")
+
+
+BOW_ERROR = ("/var/lib/robot/policies/bow.onnx: No such file or directory "
+             "(os error 2)")
+
+
+def test_a_skill_that_would_not_load_is_refused_with_robotds_reason(make):
+    f = make(homing_s=0.0, skills=("kick_left",
+                                   {"name": "bow", "error": BOW_ERROR}))
+    b = make.body(f)
+    assert "bow" not in b.skills() and "kick_left" in b.skills()
+    assert b.skill_errors() == {"bow": BOW_ERROR}
+    with pytest.raises(BodyError, match="would not load: .*No such file") as e:
+        b.do("bow")
+    assert not e.value.retryable
+    # Refused before anything moved: no enable, no robot.do.
+    assert "robot.enable" not in f.methods("avatar")
+    assert "robot.do" not in f.methods("avatar")
+    assert b.do("kick_left")["accepted"]
+
+
+def test_the_fake_refuses_a_skill_that_would_not_load_like_robotd(make):
+    f = make(homing_s=0.0, skills=({"name": "bow", "error": BOW_ERROR},))
+    driving(f)
+    b = make.body(f)
+    with pytest.raises(BodyError, match='"bow" is configured but its policy '
+                                        'would not load'):
+        b._intent_call("robot.do", {"skill": "bow"})
+    assert f.dos == []
+
+
+def test_skill_errors_from_a_robotd_too_old_to_say(make):
+    f = make(api_version=78, skills=({"name": "bow", "error": BOW_ERROR},))
+    b = make.body(f)
+    assert b.skill_errors() == {}
+    with pytest.raises(BodyError, match="no skill 'bow'"):
+        b.do("bow")
+
+
+# ---------------- roller mode ----------------
+
+def test_a_standing_roller_lists_no_sit_toggle_a_seated_one_does(make):
+    f = make(mode="roller", homing_s=0.0)
+    b = make.body(f, health_ttl=0.0)
+    assert b.mode() == "roller"
+    assert "sit_toggle" not in b.skills()
+    with pytest.raises(BodyError, match="no skill 'sit_toggle'"):
+        b.do("sit_toggle")
+    assert "robot.do" not in f.methods("avatar")
+    with f.lock:
+        f.sitting = True                     # parked in its seat
+    assert "sit_toggle" in b.skills()
+    assert b.do("sit_toggle")["accepted"]    # standing up still goes
+    assert not f.sitting
+    assert "sit_toggle" not in b.skills()
+
+
+def test_the_fake_refuses_sit_on_a_standing_roller_like_robotd(make):
+    f = make(mode="roller")
+    driving(f)
+    b = make.body(f)
+    with pytest.raises(BodyError, match="roller mode does not sit"):
+        b._intent_call("robot.do", {"skill": "sit_toggle"})
+    assert not f.sitting
+
+
+def test_a_roller_never_has_autonomy_switched_on(make):
+    f = make(mode="roller")
+    driving(f)
+    b = make.body(f)
+    b.move(0.1)
+    with pytest.raises(BodyError, match="does not run in roller mode"):
+        b.set_autonomous(True)
+    b.close()
+    assert not f.autonomous
+    assert [p for (cl, m, p, _) in f.calls
+            if cl == "avatar" and m == "robot.autonomous"] == [
+        {"active": True}]                     # only the refused ask above
+
+
+def test_close_leaves_autonomy_off_after_a_switch_to_roller(make):
+    f = make(autonomous=True)
+    b = make.body(f)
+    b.move(0.1)
+    assert not f.autonomous
+    with f.lock:
+        f.mode = "roller"                    # somebody switched mode
+    b.close()
+    assert not f.autonomous
+    assert [p for (cl, m, p, _) in f.calls
+            if cl == "avatar" and m == "robot.autonomous"] == [
+        {"active": False}]
+
+
+def test_a_roller_getting_up_is_getting_up_not_walking(make):
+    f = make(mode="roller")
+    driving(f)
+    b = make.body(f, health_ttl=0.0)
+    b.move(0.2)
+    assert wait_for(lambda: b.state().activity == "walking")
+    f.get_up()
+    assert wait_for(lambda: b.state().activity == "getting_up")
+    s = b.state()
+    assert s.extra["twist_withheld"] is True and s.extra["mode"] == "roller"
+    f.get_up(False)
+    assert wait_for(lambda: b.state().activity == "walking")
+    assert "twist_withheld" not in b.state().extra
+
+
+def test_the_limp_fall_labels_are_not_tricks(make):
+    f = make()
+    b = make.body(f)
+
+    def act(policy, **safety):
+        frame = {"policy": policy, "safety": safety}
+        return b._to_state(frame, {}).activity
+
+    assert act("limp_fall") == "falling"
+    assert act("limp_fall", fallen=True) == "fallen"
+    assert act("limp_pose", fallen=True) == "getting_up"
+    assert act("rest") == "resting"
+    assert act("stand") == "standing"        # walk mode: just standing
 
 
 # ---------------- sound, head, mouth ----------------
@@ -347,7 +472,9 @@ def test_state_mapping(make):
     assert s.position_m[0] > 0.02
     assert s.battery == pytest.approx(0.62)
     assert s.healthy is True
-    assert s.extra["api_version"] == 77
+    assert s.extra["api_version"] == 79
+    assert s.extra["mode"] == "walk"
+    assert "twist_withheld" not in s.extra
     assert s.extra["limited_by"] == []
     assert s.extra["driver_live"]
     b.stop()
@@ -588,6 +715,40 @@ def test_frame_falls_back_to_mediads_http_png(make, sockdir):
         media.close()
 
 
+def test_frame_retries_once_while_mediad_restarts(make, sockdir):
+    media = FakeMediad(os.path.join(sockdir, "media.sock"))
+    back = None
+    try:
+        f = make()
+        b = make.body(f, camera_sock=media.path, frame_retry_s=0.5)
+        back = media.restart(0.15)            # gone, then back
+        fr = b.frame()
+        assert fr.mime == "image/jpeg"
+        assert media.served == 1
+    finally:
+        if back is not None:
+            back.join()
+        media.close()
+
+
+def test_frame_gives_up_after_one_retry(make, sockdir):
+    media = FakeMediad(os.path.join(sockdir, "media.sock"))
+    back = None
+    try:
+        f = make()
+        b = make.body(f, camera_sock=media.path, frame_retry_s=0.1)
+        back = media.restart(1.0)
+        t0 = time.monotonic()
+        with pytest.raises(BodyError, match="no camera frame") as e:
+            b.frame()
+        assert e.value.retryable
+        assert 0.1 <= time.monotonic() - t0 < 0.9
+    finally:
+        if back is not None:
+            back.join()
+        media.close()
+
+
 def test_no_camera_is_unsupported(make):
     f = make()
     b = make.body(f)
@@ -698,9 +859,9 @@ def test_policies_and_policy_load(make):
     b = make.body(f)
     p = b.policies()
     assert {s["slot"] for s in p["slots"]} >= {"walk", "stand"}
-    b.policy_load("walk", "/home/microduck/walk65.onnx")
+    b.policy_load("walk", "/var/lib/robot/mine/walk65.onnx")
     assert f.loads == [{"slot": "walk", "path":
-                        "/home/microduck/walk65.onnx"}]
+                        "/var/lib/robot/mine/walk65.onnx"}]
     with pytest.raises(BodyError, match="absolute"):
         b.policy_load("walk", "walk65.onnx")
     with pytest.raises(BodyError, match="needs a slot"):
