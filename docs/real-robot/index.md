@@ -445,6 +445,17 @@ the robot with the same `avatar_*` tools it uses on the sim.
 - [ ] Switch the pad on while an agent holds the duck. The agent gets a
       `controller` event naming `padd`, and the robot obeys the pad.
 
+## 12. Let duck-mind drive, on the leash
+
+- [ ] With step 11 working, start [duck-mind](../avatar/mind.md) with the
+      no-cost brain: `duck mind start --brain echo`. Talk to the duck: it
+      answers with why it woke, and glances around between times.
+- [ ] Pick it up. The mind stops it and journals `picked_up`.
+- [ ] Switch the pad on. `duck mind status` shows it waiting, and it does
+      not take the duck back until the pad is off.
+- [ ] Then the real brain: `duck mind start`, with `max_turns_per_hour`
+      low and quiet hours set. Watch `duck mind tail` for the first session.
+
 ## Before an agent drives unattended
 
 Do not leave an agent alone with the robot until every box here is ticked

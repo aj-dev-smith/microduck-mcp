@@ -18,6 +18,9 @@ the flag wins when both are given.
 | `DUCK_LEARN_HOME` | `duck learn`, `duck_learn_*` | `~/.microduck/learn` | Where learn jobs keep their local mirror |
 | `DUCK_AVATAR_SOCKET` | `duck-avatar` (`--socket`), `duck avatar`, `avatar_*` tools | `~/.microduck/avatar.sock` | The avatar daemon's socket |
 | `DUCK_AVATAR_BODY` | `duck-avatar` (`--body`) | `sim` | Which body the daemon opens |
+| `DUCK_MIND_CONFIG` | `duck-mind`, `duck mind` | `~/.microduck/mind.toml` | The mind's settings |
+| `DUCK_MIND_CLAUDE` | `duck-mind` | `claude` on `PATH` | The Claude Code binary a turn runs |
+| `DUCK_AVATAR_LEASE`, `DUCK_AVATAR_SEQ` | the `avatar_*` tools | none | Set by `duck-mind` for a turn's MCP server: act under the mind's lease from its event cursor |
 | `DUCK_WHISPER_MODEL` | `duck-avatar --transcribe` | `base.en` | faster-whisper model for speech-to-text |
 | `GEMINI_API_KEY` | `duck_review_rollout` | none | Required for [clip judging](../guides/judging.md) |
 
@@ -29,4 +32,5 @@ the flag wins when both are given.
 | port `8410` | The pet's AX page (the dev sim's defaults to `8400`, `duck-sim --web`) |
 | `~/.microduck/pet/` | The pet launcher's pidfiles and logs |
 | `~/.microduck/avatar/` | The avatar daemon's journal (`journal.jsonl`) and saved frames |
+| `~/.microduck/mind/` | duck-mind's journal, memory, status and pidfile |
 | `<tmp>/microduck-frames` | Camera frames (`duck-sim --frames-dir` changes it) |

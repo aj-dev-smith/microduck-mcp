@@ -93,6 +93,17 @@ module, not an entry point.
 | The `avatar_*` MCP tools | `avatar/mcp_tools.py` |
 | `duck avatar` | `avatar/cli.py` |
 
+## duck-mind
+
+| Concern | Where |
+|---|---|
+| Settings (`mind.toml`) | `mind/config.py` |
+| What wakes the model | `mind/gate.py` |
+| Idle gestures | `mind/idle.py` |
+| One Claude turn | `mind/brain.py` |
+| The loop, persona, memory, journal | `mind/runner.py` |
+| `duck mind`, `duck-mind` | `mind/cli.py` |
+
 ## Docs and tests
 
 | Concern | Where |

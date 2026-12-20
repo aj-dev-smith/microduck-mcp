@@ -44,6 +44,7 @@ flowchart TB
 | [Host media](media.md) | The duck's voice on the host speaker with the beak in sync; ears from a file or the host microphone | In code, tested |
 | [Safety](safety.md) | The lease, the safety envelope, bounded moves, fall stops, the event journal | In code, tested |
 | [`duck-avatar` and the tools](daemon.md) | The daemon agents attach to, the `avatar_*` MCP tools and `duck avatar` | In code, tested |
+| [duck-mind](mind.md) | Claude living in the duck on its own: a wake gate, idle life, memory, safety caps | In code, tested; no real-model turn yet |
 
 ## Design principles
 

@@ -20,12 +20,12 @@ Four programs are installed with the package:
 
 ```text
 usage: duck [-h] [--socket SOCKET]
-            {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn,avatar} ...
+            {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn,avatar,mind} ...
 
 Microduck sim client
 
 positional arguments:
-  {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn,avatar}
+  {ping,state,drive,stop,trick,look,cam,push,reset,machine,mouth,pet,emote,film,say,chirp,train,learn,avatar,mind}
     mouth               set the beak opening
     pet                 the desktop pet's view of the world
     emote               play an authored gesture
@@ -36,6 +36,8 @@ positional arguments:
     learn               train, export, check and deploy a new behavior in one job
     avatar              the avatar daemon: status, speak into its ear, follow its
                         events
+    mind                Claude living in the duck on its own: start, status, stop,
+                        tail
 
 options:
   -h, --help            show this help message and exit
@@ -63,6 +65,7 @@ options:
 | [`duck train`](#duck-train) | Launch and read RL runs on the GPU box. |
 | [`duck learn`](#duck-learn) | Train, export, check and deploy a new behavior in one job. |
 | [`duck avatar`](#duck-avatar) | The avatar daemon: status, speak into its ear, follow its. |
+| [`duck mind`](#duck-mind) | Claude living in the duck on its own: start, status, stop,. |
 
 ### `duck ping` { #duck-ping }
 
@@ -467,6 +470,26 @@ options:
   -h, --help           show this help message and exit
   --socket SOCKET      duck-avatar's socket (default
                        /home/duck/.microduck/avatar.sock)
+```
+
+### `duck mind` { #duck-mind }
+
+Claude living in the duck on its own: start, status, stop,.
+
+```text
+usage: duck mind [-h] [--config CONFIG] [--socket SOCKET] {start,status,stop,tail} ...
+
+positional arguments:
+  {start,status,stop,tail}
+    start               run the mind in the foreground
+    status              what the mind is doing
+    stop                ask a running mind to detach and exit
+    tail                follow the mind's journal
+
+options:
+  -h, --help            show this help message and exit
+  --config CONFIG       TOML (default /home/duck/.microduck/mind.toml)
+  --socket SOCKET       duck-avatar's socket
 ```
 
 ## `duck-sim` { #program-duck-sim }

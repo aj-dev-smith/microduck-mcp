@@ -9,6 +9,16 @@ Where the project is going. Shipped items stay listed for context.
       event journal, [host media](avatar/media.md) and the `avatar_*` tools.
 - [x] **Real-robot backend**: a [robot body](avatar/robot-body.md) speaking to
       robotd behind the same tools, tested against a fake robotd.
+- [x] **duck-mind**: [Claude living in the duck](avatar/mind.md) on its own,
+      woken only by what matters, with idle life and safety caps.
+- [ ] **A first real-model duck-mind session** in the sim, to tune the
+      persona, the wake rules and the cost.
+- [ ] **A WebRTC body**: shipping robots answer ssh only over USB-C, so an
+      untethered duck needs Pollen's WebRTC route (video plus a control
+      channel, through their rendezvous, signed in with a Hugging Face
+      token; see upstream `docs/faq.md` and `spaces/vision-demo/`).
+- [ ] **Pollen's walk policy in the sim**: the robot walks with
+      `velstand.onnx`; running it in the sim should fix slow walking.
 - [ ] **Verify the robot body on hardware**: the **(unverified)** marks on the
       robot pages.
 - [ ] **Audio on the robot**: a `robot.play` intent and a microphone stream
