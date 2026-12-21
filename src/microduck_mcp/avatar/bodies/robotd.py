@@ -65,6 +65,13 @@ the microduck repo; API_VERSION 79, release 0.25.0):
   and systemd starts it again (`Restart=always`, `RestartSec=5s`), so a
   frame call can fail for a few seconds and then work.
 
+The wire is a transport (`rpc.py`): robotd's own unix socket here, or the
+rendezvous control lane (`rendezvous.py`) for a duck that is not on this
+machine's network. Everything above is true over both; what differs -- how
+often a held twist may be refreshed, how fast state can stream, whether
+robotd learns this client's name -- is a fact the transport states and this
+body reads (`RpcTransport.min_move_hz`, `max_state_hz`, `names_client`).
+
 What the robot cannot do, and so this body never claims: it has no API to
 play arbitrary audio (robotd owns the PCM device and plays only its voice
 bank and emotion wavs), so there is no SPEAKER; and the microphone reaches a
@@ -76,7 +83,6 @@ from __future__ import annotations
 
 import collections
 import io
-import itertools
 import json
 import logging
 import math
@@ -90,6 +96,8 @@ import time
 
 from .. import contract as c
 from ..contract import BodyError, Channel, Heard, HeardKind
+from .rpc import RpcTransport, UnixRpcTransport
+from .rpc import unix_connect as _unix_connect
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +132,8 @@ DEADMAN_S = 0.5
 RESUME_AFTER_S = 1.0
 # How often a held head target is re-sent: well inside `[idle] after_s`
 # (2 s), so the look-around never starts under a head the agent placed.
+# The default on robotd's socket; a transport may say otherwise
+# (RpcTransport.head_hold_s).
 HEAD_HOLD_S = 0.5
 
 # duck_control::model::MOUTH_CLOSED / MOUTH_OPEN: the mouth's travel, which
@@ -146,49 +156,20 @@ _FRAME_MAX = 16 << 20    # MediaFrameHeader::valid_uyvy's bound
 _AUTO = object()
 
 
-def _unix_connect(path: str, timeout: float) -> socket.socket:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    try:
-        s.connect(path)
-    except BaseException:
-        s.close()
-        raise
-    s.settimeout(None)
-    return s
-
-
-def _unreachable(what: str, path: str, err: OSError) -> BodyError:
-    hint = ""
-    if isinstance(err, PermissionError):
-        hint = (" -- this user is not in the `robot` group (sudo usermod "
-                "-aG robot $USER, then log in again)")
-    elif isinstance(err, (FileNotFoundError, ConnectionRefusedError)):
-        hint = f" -- is {what} running, and is {path} the right socket?"
-    return BodyError(f"{what} unreachable at {path}: {err}{hint}",
-                     retryable=True)
-
-
-class _Pending:
-    __slots__ = ("event", "reply")
-
-    def __init__(self):
-        self.event = threading.Event()
-        self.reply: dict | None = None
-
-
 class RobotdBody:
-    """The Body protocol over robotd's socket.
+    """The Body protocol over robotd's API, on any JSON-RPC transport.
 
-    One persistent connection carries everything: requests (matched to their
-    answers by id), the continuous intents, and the `robot.state` stream the
-    connection subscribes to. robotd serves exactly that shape -- a
-    subscribed connection still answers requests (`handle_connection` in
-    robotd/src/main.rs) -- so there is no second socket to keep in step.
+    One logical connection carries everything: requests (matched to their
+    answers by id, in the transport), the continuous intents, and the
+    `robot.state` stream it subscribes to. On robotd's own socket that is
+    one unix connection -- robotd serves exactly that shape, a subscribed
+    connection still answering requests (`handle_connection` in
+    robotd/src/main.rs). Over the rendezvous it is one session whose lines
+    mediad spreads over a connection per lane (upstream:mediad/src/
+    upstream.rs, `Pool`); the body cannot tell, and does not need to.
 
-    Three threads: a reader that demultiplexes answers and state frames, a
-    pacer that keeps a held twist (and head) alive, and, after a drop, a
-    reconnector.
+    Three threads of its own: a pacer that keeps a held twist (and head)
+    alive, and, after a drop, a reconnector; the transport adds its reader.
 
     On a dropped connection the held twist is *discarded*, not resumed:
     robotd's deadman stopped the robot when the twists stopped arriving,
@@ -200,31 +181,53 @@ class RobotdBody:
     name = "robotd"
 
     def __init__(self, sock_path: str = DEFAULT_SOCKET, *,
-                 client: str = "avatar", move_hz: float = 25.0,
-                 state_hz: int = 25, connect_timeout: float = 5.0,
+                 client: str = "avatar", move_hz: float | None = None,
+                 state_hz: int | None = None, connect_timeout: float = 5.0,
                  call_timeout: float = 5.0, camera_sock=_AUTO,
                  camera_http: str | None = None, transport=None,
+                 frame_source=None,
                  auto_enable: bool = True, take_autonomy: bool = True,
                  strict_api: bool = False, reconnect: bool = True,
                  health_ttl: float = 2.0, enable_timeout: float = 8.0,
                  frame_retry_s: float = 1.0):
-        if not 1.0 / move_hz <= DEADMAN_S / 4:
+        # `transport`: an RpcTransport, or (as before transports existed) a
+        # connect function `(path, timeout) -> socket` for robotd's socket.
+        if isinstance(transport, RpcTransport):
+            t = transport
+        else:
+            t = UnixRpcTransport(sock_path, transport)
+        if move_hz is None:
+            move_hz = t.default_move_hz
+        if state_hz is None:
+            state_hz = t.default_state_hz
+        if move_hz < t.min_move_hz:
             raise ValueError(
                 f"move_hz={move_hz} resends a twist every "
                 f"{1000 / move_hz:.0f} ms; robotd's deadman is "
-                f"{DEADMAN_S * 1000:.0f} ms, so pace at 8 Hz or more "
-                f"(upstream sends 20-50)")
-        if move_hz > 50:
-            raise ValueError("move_hz above 50 is faster than robotd's "
-                             "50 Hz control loop reads it")
+                f"{DEADMAN_S * 1000:.0f} ms, so over {t.peer} pace at "
+                f"{t.min_move_hz:g} Hz or more (upstream sends 20-50)")
+        if move_hz > t.max_move_hz:
+            if t.max_move_hz >= 50:
+                raise ValueError("move_hz above 50 is faster than robotd's "
+                                 "50 Hz control loop reads it")
+            raise ValueError(
+                f"move_hz above {t.max_move_hz:g} is more than {t.peer} "
+                f"can carry (see {type(t).__name__}.max_move_hz)")
+        if t.max_state_hz is not None and state_hz > t.max_state_hz:
+            raise ValueError(
+                f"state_hz={state_hz} is more than {t.peer} can deliver; "
+                f"ask for {t.max_state_hz} Hz or less "
+                f"(see {type(t).__name__}.max_state_hz)")
         if client == GAMEPAD_CLIENT:
             raise ValueError(f"{client!r} is the gamepad's name; an agent "
                              f"that called itself that would yield to "
                              f"nobody and be yielded to by everyone")
+        self._t = t
         self.sock = sock_path
         self.client = client
         self.move_period = 1.0 / move_hz
         self.state_hz = int(state_hz)
+        self.head_hold_s = t.head_hold_s
         self.connect_timeout = connect_timeout
         self.call_timeout = call_timeout
         self.auto_enable = auto_enable
@@ -234,21 +237,18 @@ class RobotdBody:
         self.health_ttl = health_ttl
         self.enable_timeout = enable_timeout
         self.frame_retry_s = frame_retry_s
-        self._connect_fn = transport or _unix_connect
         self.camera_http = camera_http
         if camera_sock is _AUTO:
-            camera_sock = self._default_camera_sock(sock_path)
+            camera_sock = (self._default_camera_sock(sock_path)
+                           if isinstance(t, UnixRpcTransport) else None)
         self.camera_sock = camera_sock
+        self._frame_source = frame_source
 
         self._lock = threading.RLock()
-        self._wlock = threading.Lock()
-        self._ids = itertools.count(1)
-        self._pending: dict[int, _Pending] = {}
         self._closers: list = []
         self._closing = False
-        self._conn: socket.socket | None = None
         self._gen = 0
-        self._connected = False      # socket up: requests may flow
+        self._connected = False      # transport up: requests may flow
         self._ready = False          # hello and subscribe done: intents may
         self._first_state = threading.Event()
         self._wake = threading.Event()
@@ -285,7 +285,15 @@ class RobotdBody:
 
         self._camera_ok = False
 
-        self._connect()        # raises BodyError if robotd is not there
+        t.subscribe("robot.state", self._on_state)
+        t.on_lost(lambda gen, why: self._lost(gen, why))
+        if frame_source is not None:
+            frame_source.attach(self._request)
+        try:
+            self._connect()        # raises BodyError if robotd is not there
+        except BaseException:
+            t.close()
+            raise
         # The channel set depends on the first frame (hearing is absent
         # while pet-detect is off), so give the stream a moment. A robot
         # whose servo power is off never completes a control tick and
@@ -296,6 +304,10 @@ class RobotdBody:
         self._pacer = threading.Thread(target=self._pace, daemon=True,
                                        name="robotd-pacer")
         self._pacer.start()
+
+    @property
+    def transport(self) -> RpcTransport:
+        return self._t
 
     @staticmethod
     def _default_camera_sock(sock_path: str) -> str | None:
@@ -310,21 +322,13 @@ class RobotdBody:
     # ---------------- connection ----------------
 
     def _connect(self) -> None:
-        try:
-            conn = self._connect_fn(self.sock, self.connect_timeout)
-        except OSError as e:
-            raise _unreachable("robotd", self.sock, e) from e
+        gen = self._t.connect(self.connect_timeout)   # raises BodyError
         with self._lock:
-            self._gen += 1
-            gen = self._gen
-            self._conn = conn
+            self._gen = gen
             self._connected = True
             self._ready = False
             self._first_state.clear()
             self._hearing_last = None
-        reader = threading.Thread(target=self._read, args=(conn, gen),
-                                  daemon=True, name=f"robotd-reader-{gen}")
-        reader.start()
         try:
             self._handshake()
         except BaseException:
@@ -336,6 +340,12 @@ class RobotdBody:
             self._ready = gen == self._gen and self._connected
 
     def _handshake(self) -> None:
+        # Over robotd's socket robotd answers this and keeps the name for
+        # every robot.move on the connection. Over the rendezvous lane mediad
+        # routes `hello` to updaterd (`Call::Hello => (Updater, Prompt)`,
+        # upstream:duck-ipc-proto/src/lib.rs `destination`) -- the same
+        # release's version, so the handshake still checks what it checks,
+        # but robotd never hears the name (`names_client` is False there).
         try:
             hello = self._request("hello", {"api_version": API_VERSION,
                                             "client": self.client})
@@ -376,41 +386,9 @@ class RobotdBody:
         except BodyError as e:
             log.debug("robot.policies: %s", e.reason)
 
-    def _read(self, conn: socket.socket, gen: int) -> None:
-        f = conn.makefile("rb")
-        try:
-            for raw in f:
-                if not raw.strip():
-                    continue
-                try:
-                    msg = json.loads(raw)
-                except ValueError:
-                    log.warning("robotd sent a line that is not JSON: %r",
-                                raw[:200])
-                    continue
-                if not isinstance(msg, dict):
-                    continue
-                if "method" in msg and msg.get("id") is None:
-                    if msg["method"] == "robot.state":
-                        self._on_state(msg.get("params") or {})
-                    continue
-                mid = msg.get("id")
-                with self._lock:
-                    slot = self._pending.pop(mid, None)
-                if slot is not None:
-                    slot.reply = msg
-                    slot.event.set()
-                elif "error" in msg:
-                    # An id-less error: a line robotd could not parse.
-                    log.warning("robotd: %s", msg["error"])
-        except (OSError, ValueError):
-            pass
-        finally:
-            try:
-                f.close()
-            except OSError:
-                pass
-            self._drop(gen)
+    def _lost(self, gen: int, why: str) -> None:
+        log.debug("%s: %s", self._t.peer, why)
+        self._drop(gen)
 
     def _drop(self, gen: int, *, reconnect: bool = True) -> None:
         with self._lock:
@@ -418,8 +396,6 @@ class RobotdBody:
                 return
             self._connected = False
             self._ready = False
-            conn, self._conn = self._conn, None
-            pending, self._pending = self._pending, {}
             # Nothing held survives a drop: the deadman has already stopped
             # the robot, and resuming would be motion nobody asked for.
             self._intent = None
@@ -428,21 +404,15 @@ class RobotdBody:
             self._subscribed = {}
             self._policies = None        # and in another mode
             closing = self._closing
-        if conn is not None:
-            try:
-                conn.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            conn.close()
-        for slot in pending.values():
-            slot.event.set()             # reply None -> connection lost
+        self._t.disconnect(gen)          # fails every call still waiting
         if reconnect and self.reconnect and not closing:
-            log.warning("robotd connection lost; reconnecting")
+            log.warning("%s connection lost; reconnecting", self._t.peer)
             threading.Thread(target=self._reconnect, daemon=True,
                              name="robotd-reconnect").start()
 
     def _reconnect(self) -> None:
-        delay = 0.1
+        first, cap = self._t.reconnect_backoff
+        delay = first
         while not self._closing:
             if self._wake.wait(delay):
                 return                    # closing
@@ -450,64 +420,30 @@ class RobotdBody:
                 self._connect()
             except BodyError as e:
                 log.debug("reconnect failed: %s", e.reason)
-                delay = min(delay * 2, 2.0)
+                # A refusal no retry fixes (a token the rendezvous does not
+                # know, a robotd too old) is asked again at the slowest
+                # cadence, not hammered.
+                delay = min(delay * 2, cap) if e.retryable else cap
                 continue
             with self._lock:
                 self.reconnects += 1
-            log.warning("robotd connection back (reconnect #%d)",
+            log.warning("%s connection back (reconnect #%d)", self._t.peer,
                         self.reconnects)
             return
 
     # ---------------- wire ----------------
 
-    def _write(self, msg: dict) -> None:
-        line = (json.dumps(msg, separators=(",", ":")) + "\n").encode()
-        with self._lock:
-            conn, gen = self._conn, self._gen
-        if conn is None:
-            raise BodyError("robotd connection is down; reconnecting",
-                            retryable=True)
-        try:
-            with self._wlock:
-                conn.sendall(line)
-        except OSError as e:
-            self._drop(gen)
-            raise BodyError(f"robotd connection lost: {e}",
-                            retryable=True) from e
-
     def _notify(self, method: str, params: dict) -> None:
         """A continuous intent: no id, no reply (Request::notify)."""
-        self._write({"jsonrpc": "2.0", "method": method, "params": params})
+        self._t.notify(method, params)
 
     def _request(self, method: str, params: dict | None = None,
                  timeout: float | None = None):
-        mid = next(self._ids)
-        slot = _Pending()
         with self._lock:
             if not self._connected:
-                raise BodyError("robotd connection is down; reconnecting",
-                                retryable=True)
-            self._pending[mid] = slot
-        msg = {"jsonrpc": "2.0", "id": mid, "method": method}
-        # Every params struct robotd decodes is a JSON object; a unit call
-        # (robot.stop, robot.health, ...) ignores what it is sent.
-        msg["params"] = params if params is not None else {}
-        try:
-            self._write(msg)
-        except BodyError:
-            with self._lock:
-                self._pending.pop(mid, None)
-            raise
-        if not slot.event.wait(timeout or self.call_timeout):
-            with self._lock:
-                self._pending.pop(mid, None)
-            raise BodyError(f"robotd did not answer {method} within "
-                            f"{timeout or self.call_timeout:.1f} s",
-                            retryable=True)
-        reply = slot.reply
-        if reply is None:
-            raise BodyError(f"robotd connection lost during {method}",
-                            retryable=True)
+                raise BodyError(f"{self._t.peer} connection is down; "
+                                f"reconnecting", retryable=True)
+        reply = self._t.call(method, params, timeout or self.call_timeout)
         err = reply.get("error")
         if err:
             code = err.get("code")
@@ -605,14 +541,24 @@ class RobotdBody:
                 intent = self._intent if ok else None
                 head = self._head_target if ok else None
                 head_due = (head is not None and
-                            time.monotonic() - self._head_sent >= HEAD_HOLD_S)
+                            time.monotonic() - self._head_sent >=
+                            self.head_hold_s)
             try:
                 if intent is not None:
                     self._send_twist(intent)
                 if head_due:
                     self._send_head(head)
-            except BodyError:
-                pass                      # the reader handles the drop
+            except BodyError as e:
+                # The transport handles a drop. A carrier that had to stop
+                # sending (the rendezvous rate-limiting this token) says so
+                # with `drop_intent`: the deadman has stopped the robot by
+                # the time it may send again, and resuming then would be
+                # motion after a gap the agent never saw -- the same rule as
+                # a dropped connection.
+                if getattr(e, "drop_intent", False):
+                    with self._lock:
+                        self._intent = None
+                        self._head_target = None
             nxt += self.move_period
             delay = nxt - time.monotonic()
             if delay < 0:
@@ -692,7 +638,7 @@ class RobotdBody:
                                 retryable=True)
             s = self._state
             age = time.monotonic() - self._state_t
-        if s is None or age > 1.0:
+        if s is None or age > self._t.state_stale_s:
             # No frames: robotd's control loop is not ticking. The usual
             # cause is servo power off, and robot.health names it.
             try:
@@ -758,7 +704,11 @@ class RobotdBody:
             "policy": policy,
             "requested": mv.get("requested"),
             "limited_by": limited,
-            "driver_live": bool(mv.get("source")) and
+            # Over a transport that cannot name this client to robotd, a
+            # twist with no name on it is (most likely) our own, so a fresh
+            # nameless twist still counts as a live driver.
+            "driver_live": (bool(mv.get("source")) or
+                            not self._t.names_client) and
             "deadman" not in limited,
             "yielding_to": yielding,
             "limp": safety.get("limp"),
@@ -770,6 +720,7 @@ class RobotdBody:
             "api_version": self.hello.get("api_version"),
             "daemon_version": self.hello.get("daemon_version"),
             "reconnects": self.reconnects,
+            "transport": self._t.kind,
         }
         if getting_up:
             extra["twist_withheld"] = True
@@ -1056,6 +1007,12 @@ class RobotdBody:
     # ---------------- camera ----------------
 
     def _probe_camera(self) -> bool:
+        if self._frame_source is not None:
+            # Configured and its dependencies importable. Whether the robot
+            # can reach the receiver is learned on the first frame(), which
+            # is also when the stream starts -- not here, where starting it
+            # would cost the robot an encoder nobody has asked to watch.
+            return self._frame_source.available()
         if self.camera_sock:
             try:
                 conn = _unix_connect(self.camera_sock, 1.0)
@@ -1082,7 +1039,15 @@ class RobotdBody:
         restarts itself when its WebRTC sink wedges (10 s with no frame
         taken, `mediad/src/wedge.rs`), and a call that lands in the gap
         finds no socket. systemd waits 5 s before starting it again, so a
-        failure after the retry stays retryable."""
+        failure after the retry stays retryable.
+
+        With a frame source (the rendezvous body's media.stream receiver)
+        that is the camera, and it does its own waiting."""
+        if self._frame_source is not None:
+            with self._lock:
+                if self._closing:
+                    raise BodyError("body is closed")
+            return self._frame_source.frame()
         try:
             return self._frame_once()
         except c.Unsupported:
@@ -1139,11 +1104,19 @@ class RobotdBody:
                     self._intent_call("robot.autonomous", {"active": True})
                 except BodyError:
                     pass
+        if self._frame_source is not None:
+            # While the transport is still up: stopping the robot's frame
+            # stream is a call over it (media.stream {url: null}).
+            try:
+                self._frame_source.close()
+            except Exception:
+                log.exception("closing the frame source failed")
         with self._lock:
             self._closing = True
             gen = self._gen
         self._wake.set()
         self._drop(gen, reconnect=False)
+        self._t.close()
         pacer = getattr(self, "_pacer", None)
         if pacer is not None and pacer is not threading.current_thread():
             pacer.join(timeout=1.0)
