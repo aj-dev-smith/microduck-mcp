@@ -148,6 +148,7 @@ def build_session(args):
 def add_arguments(p: argparse.ArgumentParser):
     p.add_argument("--body", default=os.environ.get("DUCK_AVATAR_BODY", "sim"),
                    help="sim[:SOCK] | robot[:SOCK] | robot+ssh://user@host "
+                   "| robot+rendezvous://DUCK[?video=lan|off|wss://...] "
                    "(default: sim)")
     p.add_argument("--socket", default=DEFAULT_SOCKET,
                    help=f"where to listen (default {DEFAULT_SOCKET})")

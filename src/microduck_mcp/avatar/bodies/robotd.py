@@ -87,6 +87,7 @@ import json
 import logging
 import math
 import os
+import random
 import shutil
 import socket
 import subprocess
@@ -414,7 +415,10 @@ class RobotdBody:
         first, cap = self._t.reconnect_backoff
         delay = first
         while not self._closing:
-            if self._wake.wait(delay):
+            # With ~10% jitter: a fleet of clients redialling a restarted
+            # rendezvous in lockstep is a self-inflicted outage
+            # (remote-access-design.md section 3.4).
+            if self._wake.wait(delay * (1.0 + 0.1 * random.random())):
                 return                    # closing
             try:
                 self._connect()
@@ -788,7 +792,16 @@ class RobotdBody:
             self._intent = (vx, vy, wz)
         # Now, not on the next tick: an intent that waits 40 ms for the
         # pacer reads as lag.
-        self._send_twist((vx, vy, wz))
+        try:
+            self._send_twist((vx, vy, wz))
+        except BodyError as e:
+            # A carrier that could not send it (rate-limited) must not
+            # leave it held for the pacer to start later: the caller was
+            # told it failed.
+            if getattr(e, "drop_intent", False):
+                with self._lock:
+                    self._intent = None
+            raise
 
     def stop(self) -> None:
         """Zero the twist and say so: one zero `robot.move` (the way padd
