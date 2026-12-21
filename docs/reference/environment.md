@@ -18,6 +18,10 @@ the flag wins when both are given.
 | `DUCK_LEARN_HOME` | `duck learn`, `duck_learn_*` | `~/.microduck/learn` | Where learn jobs keep their local mirror |
 | `DUCK_AVATAR_SOCKET` | `duck-avatar` (`--socket`), `duck avatar`, `avatar_*` tools | `~/.microduck/avatar.sock` | The avatar daemon's socket |
 | `DUCK_AVATAR_BODY` | `duck-avatar` (`--body`) | `sim` | Which body the daemon opens |
+| `DUCK_HF_TOKEN`, `HF_TOKEN` | the [untethered robot body](../avatar/robot-remote.md) | none | A Hugging Face token of the duck owner's account; `DUCK_HF_TOKEN` is read first. Never logged or stored |
+| `DUCK_RECEIVER_URL` | the untethered robot body | `lan` | Where the robot sends its camera when the spec has no `video=`: `lan`, `off`, or a tunnel's `wss://` base URL |
+| `DUCK_RECEIVER_LISTEN` | the untethered robot body | `0.0.0.0`, any free port | `HOST:PORT` the frame receiver binds when the spec has no `listen=` |
+| `REACHY_CENTRAL_URL` | the untethered robot body | Pollen's rendezvous | Another rendezvous, as upstream's own clients read it |
 | `DUCK_MIND_CONFIG` | `duck-mind`, `duck mind` | `~/.microduck/mind.toml` | The mind's settings |
 | `DUCK_MIND_CLAUDE` | `duck-mind` | `claude` on `PATH` | The Claude Code binary a turn runs |
 | `DUCK_AVATAR_LEASE`, `DUCK_AVATAR_SEQ` | the `avatar_*` tools | none | Set by `duck-mind` for a turn's MCP server: act under the mind's lease from its event cursor |

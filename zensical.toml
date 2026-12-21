@@ -52,6 +52,7 @@ nav = [
     { "The Body contract" = "avatar/contract.md" },
     { "Sim body" = "avatar/sim-body.md" },
     { "Robot body" = "avatar/robot-body.md" },
+    { "Robot body, untethered" = "avatar/robot-remote.md" },
     { "Host media" = "avatar/media.md" },
     { "Stepping in: duck-avatar & tools" = "avatar/daemon.md" },
     { "duck-mind: living in the duck" = "avatar/mind.md" },

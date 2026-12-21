@@ -86,7 +86,8 @@ module, not an entry point.
 | [The Body contract](../avatar/contract.md), safety envelope | `avatar/contract.py` |
 | `open_body` spec strings | `avatar/bodies/__init__.py` |
 | [Sim body](../avatar/sim-body.md) | `avatar/bodies/duck_sim.py` |
-| [Robot body](../avatar/robot-body.md) | `avatar/bodies/robotd.py` |
+| [Robot body](../avatar/robot-body.md) | `avatar/bodies/robotd.py`, its wire in `avatar/bodies/rpc.py` |
+| [Robot body, untethered](../avatar/robot-remote.md) | `avatar/bodies/rendezvous.py` (control), `avatar/bodies/media_stream.py` (camera) |
 | [Host media](../avatar/media.md): speaker, ears, segmenter | `avatar/media.py` |
 | Leases, bounded moves, events, journal | `avatar/session.py` |
 | [`duck-avatar`](../avatar/daemon.md) and its socket client | `avatar/daemon.py`, `avatar/client.py` |

@@ -22,6 +22,7 @@ clients (`padd`, `autod`, `robotctl`) do.
 | `robot` | `robotd` on the duck itself, at `/run/robotd.sock` |
 | `robot:/path/to.sock` | A `robotd` socket somewhere else, for example one you forwarded yourself |
 | `robot+ssh://microduck@host` | Forward `robotd`'s socket (and `mediad`'s) over ssh, then attach. The forward is torn down when the body closes |
+| `robot+rendezvous://duck` | The same body through Pollen's rendezvous, for a duck off the USB-C cable. See [Robot body, untethered](robot-remote.md) |
 
 ```python
 from microduck_mcp.avatar.bodies import open_body
@@ -58,8 +59,8 @@ go to `ssh.log` there and are quoted in any error.
 | Option | Default | What it does |
 |---|---|---|
 | `client` | `"avatar"` | The name sent in `hello`. robotd puts it on every twist this connection sends (`move.source`), so the gamepad and other clients can see who is driving. `"padd"` is refused |
-| `move_hz` | `25` | How often a held twist is re-sent. It must be at least 8 Hz so a resend always lands well inside the 500 ms deadman, and at most 50, robotd's loop rate |
-| `state_hz` | `25` | The rate asked for in `robot.subscribe`. robotd decimates the 50 Hz stream per subscriber |
+| `move_hz` | `25` | How often a held twist is re-sent. It must be at least 8 Hz so a resend always lands well inside the 500 ms deadman, and at most 50, robotd's loop rate. Over the [rendezvous](robot-remote.md) the default is 5 and the range 4 to 6 |
+| `state_hz` | `25` | The rate asked for in `robot.subscribe`. robotd decimates the 50 Hz stream per subscriber. Over the rendezvous the default is 5 and the limit 6 |
 | `connect_timeout`, `call_timeout` | 5 s | Connecting, and waiting for any one answer |
 | `camera_sock` | auto | mediad's socket. On the robot this is `/run/mediad/media.sock`. Beside a forwarded robotd socket it is the `media.sock` that `ssh_forward` puts there. Otherwise there is none |
 | `camera_http` | none | mediad's `/frame` URL, used when the socket gives no frame |
@@ -69,7 +70,8 @@ go to `ssh.log` there and are quoted in any error.
 | `reconnect` | `True` | Reconnect after a dropped connection (see [Reconnecting](#reconnecting)) |
 | `health_ttl` | 2 s | How long a `robot.health` answer is reused (`robotctl monitor` polls it every 2 s). `robot.policies`, read for the mode and the seat, is reused as long |
 | `frame_retry_s` | 1 s | How long `frame()` waits before its one retry when no route gave a frame (see [Camera](#camera)). `0` turns the retry off |
-| `transport` | unix connect | `fn(path, timeout) -> socket`, for tests or exotic transports |
+| `transport` | robotd's socket | An `RpcTransport` (`avatar/bodies/rpc.py`): the socket, or the [rendezvous](robot-remote.md). It decides the limits above. For backward compatibility a `fn(path, timeout) -> socket` still means robotd's socket, dialled that way |
+| `frame_source` | none | A camera that replaces mediad's socket: the rendezvous body's `media.stream` receiver |
 
 ## Channels
 
@@ -380,7 +382,8 @@ the body sends was renamed or removed.
 ## Reconnecting
 
 If the connection drops (robotd restarted, ssh blinked), the body reconnects
-with backoff (0.1 s doubling to 2 s), says hello, and subscribes again.
+with backoff (0.1 s doubling to 2 s, with 10% jitter; 1 s to 30 s over the
+rendezvous), says hello, and subscribes again.
 Until it is back, every call raises a retryable `BodyError` and `stop()`
 returns quietly, because there is nothing to stop: no twist is arriving, so
 the deadman has already stopped the robot.

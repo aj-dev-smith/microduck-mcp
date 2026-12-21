@@ -180,6 +180,28 @@ Two upstream clients would fight an agent for the twist:
 - [ ] `fwd.terminate()` stops ssh and removes the local sockets and their
       temporary directory.
 
+### Untethered: through the rendezvous instead
+
+Off the USB-C cable, a shipping duck answers no ssh at all, so there is no
+socket to forward. `robot+rendezvous://<name>` reaches the same robotd
+through Pollen's rendezvous, signed in with a Hugging Face token of the
+duck owner's account. The steps below work the same way through it. What
+differs is the rate: state at 5 Hz, a held twist refreshed at 5 Hz, and the
+camera pushed by the robot to this host. Setup, limits and what is still
+unconfirmed are in [Robot body, untethered](../avatar/robot-remote.md).
+
+- [ ] The duck is signed in (`duckctl account login`), and
+      `DUCK_HF_TOKEN=hf_... uv run python -m microduck_mcp.avatar.bodies.rendezvous`
+      lists it.
+- [ ] Control alone first, with someone watching the duck:
+      `open_body("robot+rendezvous://<name>?video=off")`, then `state()`.
+- [ ] The first held `move(0.05)` keeps going for 5 s without stuttering.
+      This is the open question: whether 5 Hz refreshes through the real
+      relay beat robotd's 500 ms deadman **(unverified)**.
+- [ ] The camera, with the host on the duck's network:
+      `uv sync --extra remote-video`, then
+      `?listen=0.0.0.0:8765`, then `frame()`.
+
 ## 6. First contact, read-only
 
 ```python

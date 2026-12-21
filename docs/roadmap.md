@@ -13,10 +13,17 @@ Where the project is going. Shipped items stay listed for context.
       woken only by what matters, with idle life and safety caps.
 - [ ] **A first real-model duck-mind session** in the sim, to tune the
       persona, the wake rules and the cost.
-- [ ] **A WebRTC body**: shipping robots answer ssh only over USB-C, so an
-      untethered duck needs Pollen's WebRTC route (video plus a control
-      channel, through their rendezvous, signed in with a Hugging Face
-      token; see upstream `docs/faq.md` and `spaces/vision-demo/`).
+- [x] **An untethered body**: shipping robots answer ssh only over USB-C,
+      so [`robot+rendezvous://`](avatar/robot-remote.md) reaches the duck
+      through Pollen's rendezvous instead, signed in with a Hugging Face
+      token. Control runs on the rendezvous control lane and the camera on
+      `media.stream`, with no WebRTC in the path. It is tested against fakes
+      only; the real service and a real duck are still to come.
+- [ ] **A WebRTC body**: the untethered body drives at walking pace (5 Hz,
+      through an HTTP relay) and sees at 5 fps. Live video and a teleop
+      datachannel need Pollen's WebRTC session and a relay candidate
+      (upstream `remote-access-design.md` §6). Upstream hasn't opened its
+      `teleop` channel yet (`remote-webrtc.md` §6).
 - [ ] **Pollen's walk policy in the sim**: the robot walks with
       `velstand.onnx`; running it in the sim should fix slow walking.
 - [ ] **Verify the robot body on hardware**: the **(unverified)** marks on the
