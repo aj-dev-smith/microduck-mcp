@@ -483,7 +483,7 @@ positional arguments:
   {start,status,stop,tail}
     start               run the mind in the foreground
     status              what the mind is doing
-    stop                ask a running mind to detach and exit
+    stop                ask a running mind to detach, and wait for it to exit
     tail                follow the mind's journal
 
 options:
