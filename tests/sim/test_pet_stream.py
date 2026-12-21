@@ -195,6 +195,7 @@ def _stub_for_reset(sim):
     a test that passes when the handler stops doing them at all.
     """
     sim._qpos0 = getattr(sim, "_qpos0", sim.data.qpos.copy())
+    sim.tuning = None               # robotd's target filter: brain, not pet
     sim.policy.n_joints = int(sim.model.nu)
     sim.policy.default_pose = sim.data.ctrl.copy()
     sim.policy.body_cmd = np.zeros(3, dtype=np.float32)
