@@ -648,6 +648,10 @@ def robot_plan(j: dict, layout: dict) -> dict:
         pub += f" --slot {slot}"
     notes = ["Prepared, not run: publish uploads to the Hub under your "
              "login, and robotctl runs on the robot itself."]
+    if j.get("facts", {}).get("publish") == "missing":
+        notes.append("The box's microduck_rl has no publish command, so this "
+                     "export was never publish-checked: update the checkout "
+                     "before running the publish line.")
     if spec.get("duration_assumed"):
         notes.append(f"duration_s {spec['duration_s']:g} is a placeholder "
                      f"— set the real episode length before publishing.")
@@ -1083,6 +1087,20 @@ def stop(job: str, executor: Executor | None = None,
     return v
 
 
+def _box_spec(j: dict) -> learn_box.Spec:
+    """The driver's Spec, rebuilt from a saved job (the inverse of start)."""
+    sp = j["spec"]
+    ev = sp.get("eval") or {}
+    return learn_box.Spec(
+        job=j["job"], task_id=j["task_id"], iterations=int(sp["iterations"]),
+        num_envs=int(sp["num_envs"]), video=sp.get("video", True),
+        logger=sp.get("logger", "offline"), extra_args=sp.get("extra_args"),
+        force_smoke=sp.get("force_smoke", False), pick=sp.get("pick", "final"),
+        skill_name=sp["skill_name"], kind=sp["kind"],
+        duration_s=sp.get("duration_s"), bench=ev.get("bench") or [],
+        render_mode=ev.get("render"), clip=bool(ev.get("clip")))
+
+
 def resume(job: str, executor: Executor | None = None) -> dict:
     """Pick a job up where it stopped: relaunch the box driver, or finish
     the local stages if the box side is already done."""
@@ -1100,7 +1118,10 @@ def resume(job: str, executor: Executor | None = None) -> dict:
         return finalize(job, ex)
     if state == "missing":
         raise LearnError(f"the box has no ~/duck-runs/{job}/ to resume")
-    # Re-run the driver: it skips every stage with a done/ marker.
+    # Re-run the driver: it skips every stage with a done/ marker. It is
+    # rewritten from this code first, so a fix made after the job started
+    # (the runbook's "fix it with tests, then resume") reaches the job.
+    driver = learn_box.driver_script(_box_spec(j))
     script = (
         "for s in $(tmux ls -F '#{session_name}' 2>/dev/null); do\n"
         "  case \"$s\" in\n"
@@ -1110,6 +1131,7 @@ def resume(job: str, executor: Executor | None = None) -> dict:
         "done\n"
         f"D=\"{learn_box.RUNS_SH}/{job}\"\n"
         "[ -f \"$D/driver.sh\" ] || { echo 'NO DRIVER'; exit 4; }\n"
+        + learn_box._heredoc('"$D/driver.sh"', driver, "DUCK_DRIVER_EOF") +
         f"tmux new-session -d -s {learn_box.session_for(job)} "
         "bash -l \"$D/driver.sh\" || exit 6\n"
         "sleep 1\n"
@@ -1197,8 +1219,11 @@ def finalize(job: str, executor: Executor | None = None) -> dict:
         _set_stage(j, "report", "running")
         save_job(j)
         try:
-            for rel in ("metrics.tsv", "policy.onnx",
-                        "publish/manifest.json"):
+            # publish/ exists only where the box has `publish`
+            need = ["metrics.tsv", "policy.onnx"]
+            if j.get("facts", {}).get("publish") != "missing":
+                need.append("publish/manifest.json")
+            for rel in need:
                 ex.fetch(f"{learn_box.job_dir(job)}/{rel}",
                          os.path.join(d, rel))
         except ExecutorError as e:
@@ -1208,6 +1233,8 @@ def finalize(job: str, executor: Executor | None = None) -> dict:
             save_job(j)
             raise LearnError(str(e)) from e
         for rel in ("publish/README.md", "check.log", "repo.diff"):
+            if rel.startswith("publish/") and "publish/manifest.json" not in need:
+                continue
             _fetch_optional(ex, job, rel, notes)
         evs = j["spec"]["eval"]
         if evs.get("bench"):

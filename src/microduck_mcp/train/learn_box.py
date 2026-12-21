@@ -201,6 +201,31 @@ def logger_args(logger: str) -> tuple[str, list[str]]:
 # The driver
 # --------------------------------------------------------------------------
 
+# What the trainer's video recorder needs: an offscreen MuJoCo renderer.
+GL_PROBE = ("import mujoco; "
+            "m = mujoco.MjModel.from_xml_string("
+            "'<mujoco><worldbody><geom size=\".1\"/></worldbody></mujoco>'); "
+            "mujoco.Renderer(m, 16, 16).render(); print('gl ok')")
+
+
+# The check stage's fallback on a box whose microduck_rl has no `publish`.
+SHAPE_PROBE = ("import sys, onnxruntime as ort; "
+               "s = ort.InferenceSession(sys.argv[1]); "
+               "print('[shape] %d -> %d' % (s.get_inputs()[0].shape[-1], "
+               "s.get_outputs()[0].shape[-1]))")
+
+
+def _needed_files(spec: Spec) -> list[str]:
+    """The microduck_rl eval tools the job will run; validate notes any missing
+    (evaluate is never fatal, so a missing one costs a bench, not the job)."""
+    need = []
+    if spec.bench:
+        need.append(spec.bench[0])
+    if spec.render_mode:
+        need.append("scripts/render_policy.py")
+    return need
+
+
 def driver_script(spec: Spec) -> str:
     """The job, as one resumable bash script (see the module docstring)."""
     env_line, log_flags = logger_args(spec.logger)
@@ -233,10 +258,12 @@ PICK={_q(spec.pick)}
 SKILL={_q(spec.skill_name)}
 VIDEO={"True" if spec.video else "False"}
 MIN_FREE_GB={MIN_FREE_GB}
+WSL_NVSMI="${{WSL_NVSMI:-/usr/lib/wsl/lib/nvidia-smi}}"
 RUN_TAG="learn-$JOB"
 {_array("LOGGER_ARGS", log_flags)}
 {_array("EXTRA", extra)}
 {_array("KIND_ARGS", publish_kind)}
+{_array("NEEDS_FILES", _needed_files(spec))}
 {env_line}
 cd "$DIR" || exit 1
 mkdir -p done eval
@@ -272,11 +299,34 @@ if ! is_done validate; then
   FREE_KB=$(df -Pk "$REPO" | awk 'NR == 2 { print $4 }')
   fact disk_free_gb "$((${FREE_KB:-0} / 1048576))"
   [ "${FREE_KB:-0}" -ge $((MIN_FREE_GB * 1048576)) ] || die "only $((${FREE_KB:-0} / 1048576)) GB free under $REPO (need $MIN_FREE_GB) — a run that fills the disk dies mid-save"
-  GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1)
+  # WSL puts nvidia-smi in /usr/lib/wsl/lib, which only interactive shells
+  # get on PATH: an ssh-launched driver would otherwise see "no GPU".
+  NVSMI=$(command -v nvidia-smi 2>/dev/null || echo "$WSL_NVSMI")
+  GPU=$("$NVSMI" --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1)
   fact gpu "${GPU:-none}"
   [ -n "$GPU" ] || ev validate note "nvidia-smi found no GPU"
-  ( cd "$REPO" && "$UV" run list-envs ) > "$DIR/validate.log" 2>&1 || die "uv run list-envs failed (see validate.log)"
-  awk -F'|' -v t="$TASK" '{ gsub(/[ \\t]/, "", $3); if ($3 == t) f = 1 } END { exit !f }' "$DIR/validate.log" || die "$TASK is not registered on the box (uv run list-envs)"
+  # mjlab's list-envs exits with the number of tasks it listed (1.3.0's
+  # main returns the count through sys.exit), so its rc is no verdict: a
+  # healthy box exits 51. The table is the verdict.
+  ( cd "$REPO" && "$UV" run list-envs ) > "$DIR/validate.log" 2>&1
+  LE_RC=$?
+  if ! awk -F'|' -v t="$TASK" '{ gsub(/[ \\t]/, "", $3); if ($3 == t) f = 1 } END { exit !f }' "$DIR/validate.log"; then
+    grep -q '^|' "$DIR/validate.log" || die "uv run list-envs printed no task table, rc=$LE_RC (see validate.log)"
+    die "$TASK is not registered on the box (uv run list-envs)"
+  fi
+  # The stages after train use tools from a recent microduck_rl. Say what
+  # a stale checkout lacks now, not after a night of GPU time.
+  OLD="the checkout ($(getfact branch) at $(getfact commit | cut -c1-9)) predates it"
+  [ -f "$REPO/scripts/export.py" ] || die "$REPO has no scripts/export.py, which the export stage runs: $OLD"
+  for f in ${NEEDS_FILES[@]+"${NEEDS_FILES[@]}"}; do
+    [ -f "$REPO/$f" ] || ev validate note "$REPO has no $f: $OLD, so evaluate will skip it"
+  done
+  if grep -Eq '^publish *=' "$REPO/pyproject.toml" 2>/dev/null; then
+    fact publish present
+  else
+    fact publish missing
+    ev validate note "$REPO has no publish command: $OLD (develop e2b81dbd), so check will only read the ONNX's shape"
+  fi
   if [ "$(getfact dirty)" = true ]; then DIRTY=" (uncommitted changes; diff saved to repo.diff)"; else DIRTY=""; fi
   mark_ok validate "commit $(getfact commit | cut -c1-9)$DIRTY"
 fi
@@ -337,6 +387,15 @@ if ! is_done train; then
       LEFT=$ITERS
       RESUME=()
       ev train start "$ITERS iterations, $ENVS envs"
+    fi
+    # --video True needs a headless EGL context on the CUDA device: mjlab's
+    # train pins MUJOCO_EGL_DEVICE_ID to the local rank (0 on one GPU). When
+    # that device can't render (on the 4090's WSL the user is not in the
+    # render group, so /dev/dri is refused) the trainer dies building its
+    # renderer a minute in. Probe the same device first and train blind.
+    if [ "$VIDEO" = True ] && ! ( cd "$REPO" && MUJOCO_GL=egl MUJOCO_EGL_DEVICE_ID=0 "$UV" run python -c {_q(GL_PROBE)} ) > "$DIR/glprobe.log" 2>&1; then
+      VIDEO=False
+      ev train note "no headless rendering on the box ($(tail -n 1 "$DIR/glprobe.log")): training without video"
     fi
     echo "[duck-learn] train $NAME started $(now)" >> "$DIR/train.log"
     ( cd "$REPO" && "$UV" run train "$TASK" --env.scene.num-envs "$ENVS" --agent.max-iterations "$LEFT" --video "$VIDEO" --agent.run-name "$NAME" {_expand("RESUME")} {_expand("LOGGER_ARGS")} {_expand("EXTRA")} ) 2>&1 | tee -a "$DIR/train.log"
@@ -404,6 +463,18 @@ STAGE=check
 if ! is_done check; then
   ev check start
   rm -rf "$DIR/publish" "$DIR/publish-$SKILL"
+  # asked here too: a job resumed past validate under an older driver
+  # never recorded the fact
+  if ! grep -Eq '^publish *=' "$REPO/pyproject.toml" 2>/dev/null; then
+  [ "$(getfact publish)" = missing ] || fact publish missing
+  ( cd "$REPO" && "$UV" run python -c {_q(SHAPE_PROBE)} "$DIR/policy.onnx" ) > "$DIR/check.log" 2>&1 || die "could not read the ONNX's shape (see check.log)"
+  DIMS=$(sed -n 's/^\\[shape\\] \\([0-9][0-9]*\\) -> \\([0-9][0-9]*\\)$/\\1 \\2/p' "$DIR/check.log" | head -n 1)
+  [ -n "$DIMS" ] || die "could not read the ONNX's shape (see check.log)"
+  fact obs_len "${{DIMS% *}}"
+  fact action_len "${{DIMS#* }}"
+  if [ "$DIMS" = "65 15" ]; then fact mouth robot; else fact mouth none; fi
+  mark_ok check "$(getfact obs_len) -> $(getfact action_len), shape only: no publish on the box, nothing smoke-run"
+  else
   ( cd "$DIR" && "$UV" run --project "$REPO" publish --onnx "$DIR/policy.onnx" --repo "local/microduck-$SKILL" --name "$SKILL" {_expand("KIND_ARGS")} --dry-run ) > "$DIR/check.log" 2>&1 || die "publish --dry-run refused the ONNX: $(grep -m 1 -i 'error' "$DIR/check.log")"
   mv "$DIR/publish-$SKILL" "$DIR/publish" || die "publish --dry-run wrote no publish-$SKILL/"
   DIMS=$(sed -n 's/^\\[publish\\] [^:]*: \\([0-9][0-9]*\\) -> \\([0-9][0-9]*\\).*/\\1 \\2/p' "$DIR/check.log" | head -n 1)
@@ -412,6 +483,7 @@ if ! is_done check; then
   fact action_len "${{DIMS#* }}"
   fact mouth "$(sed -n 's/.*mouth: \\([a-z]*\\), ok.*/\\1/p' "$DIR/check.log" | head -n 1)"
   mark_ok check "$(getfact obs_len) -> $(getfact action_len), smoke-run clean"
+  fi
 fi
 """
 

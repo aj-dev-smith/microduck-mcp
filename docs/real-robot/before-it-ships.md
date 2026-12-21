@@ -73,7 +73,7 @@ The robot walks with `velstand.onnx` from the Hugging Face repo
 below about 0.25 m/s.
 
 ```bash
-uvx --from huggingface_hub huggingface-cli download pollen-robotics/microduck-policies --local-dir ~/code/microduck-policies
+uvx --from huggingface_hub hf download pollen-robotics/microduck-policies --local-dir ~/code/microduck-policies
 ```
 
 If the download needs a login, stop here and log that: no new credentials.

@@ -150,7 +150,9 @@ class EveryStage(WithBox):
         self.assertEqual(export[2], KICK)
         self.assertIn("--num-envs", export)
         pub = next(c for c in self.box.calls() if "publish" in c["argv"])
-        self.assertEqual(pub["cwd"], self.box.job_path(job))
+        # getcwd() is the real path: macOS temp dirs sit behind /var -> /private/var
+        self.assertEqual(os.path.realpath(pub["cwd"]),
+                         os.path.realpath(self.box.job_path(job)))
         self.assertIn("--dry-run", pub["argv"])
         self.assertEqual(pub["argv"][pub["argv"].index("--kind") + 1],
                          "episodic")
@@ -183,6 +185,109 @@ class EveryStage(WithBox):
         rep = learn.report(job, self.ex)
         self.assertEqual(rep["verdict"], "failed")
         self.assertNotIn("deploy", rep)
+
+
+    def test_list_envs_exiting_with_its_task_count_still_validates(self):
+        # the fake, like mjlab 1.3.0, exits with the number of tasks listed
+        job = self.start(iterations=4)["job"]
+        v = self.until(job)
+        self.assertEqual(self.stage(v, "validate")["state"], "ok")
+
+    def test_a_list_envs_that_prints_no_table_fails_validate(self):
+        Path(self.box.home, ".local/bin/uv").write_text(
+            "#!/bin/sh\necho 'Traceback: boom' >&2\nexit 1\n")
+        job = self.start()["job"]
+        v = self.until(job)
+        self.assertEqual(v["failure"]["stage"], "validate")
+        self.assertIn("no task table, rc=1", v["failure"]["detail"])
+
+    def test_nvidia_smi_off_path_is_found_where_wsl_puts_it(self):
+        os.remove(os.path.join(self.box.bin, "nvidia-smi"))
+        wsl = Path(self.box.home, "wsl-lib")
+        wsl.mkdir()
+        smi = wsl / "nvidia-smi"
+        smi.write_text("#!/bin/sh\necho 'NVIDIA GeForce RTX 4090 (wsl)'\n")
+        smi.chmod(0o755)
+        self.ex.env["WSL_NVSMI"] = str(smi)
+        job = self.start(iterations=4)["job"]
+        self.until(job)
+        self.assertEqual(learn.load_job(job)["facts"]["gpu"],
+                         "NVIDIA GeForce RTX 4090 (wsl)")
+
+    def test_the_driver_looks_in_the_wsl_lib_dir_by_default(self):
+        from microduck_mcp.train import learn_box
+        script = learn_box.driver_script(learn_box.Spec(
+            job="j1", task_id=VELSTAND, iterations=4))
+        self.assertIn("/usr/lib/wsl/lib/nvidia-smi", script)
+
+
+    def test_a_box_without_headless_gl_trains_without_video(self):
+        self.box.configure(no_gl=True)
+        job = self.start(iterations=4)["job"]
+        v = self.until(job)
+        self.assertEqual(self.stage(v, "train")["state"], "ok")
+        self.assertTrue(any("training without video" in n
+                            for n in self.stage(v, "train").get("notes", [])))
+        argv = [c["argv"] for c in self.box.calls()]
+        real = [a for a in argv if a[:2] == ["run", "train"]][-1]
+        self.assertEqual(real[real.index("--video") + 1], "False")
+
+    def test_a_box_with_headless_gl_probes_then_records_video(self):
+        job = self.start(iterations=4)["job"]
+        self.until(job)
+        argv = [c["argv"] for c in self.box.calls()]
+        self.assertIn(["run", "python", "-c", learn_box.GL_PROBE], argv)
+        real = [a for a in argv if a[:2] == ["run", "train"]][-1]
+        self.assertEqual(real[real.index("--video") + 1], "True")
+
+
+    def _commit_removal(self, rel):
+        os.remove(os.path.join(self.box.repo, rel))
+        subprocess.run(["git", "-C", self.box.repo, "commit", "-qam", "rm"],
+                       check=True, capture_output=True,
+                       env={**os.environ, "GIT_AUTHOR_NAME": "t",
+                            "GIT_AUTHOR_EMAIL": "t@t.invalid",
+                            "GIT_COMMITTER_NAME": "t",
+                            "GIT_COMMITTER_EMAIL": "t@t.invalid"})
+
+    def test_a_checkout_without_publish_still_trains_and_reads_the_shape(self):
+        self._commit_removal("pyproject.toml")
+        job = self.start(iterations=4)["job"]
+        v = self.until(job)
+        self.assertTrue(any("no publish command" in n for n in
+                            self.stage(v, "validate").get("notes", [])))
+        self.assertEqual(self.stage(v, "train")["state"], "ok")
+        self.assertIn("shape only", self.stage(v, "check")["detail"])
+        self.assertFalse(any("publish" in c["argv"] for c in self.box.calls()))
+        facts = learn.load_job(job)["facts"]
+        self.assertEqual((facts["obs_len"], facts["action_len"],
+                          facts["publish"]), ("65", "15", "missing"))
+        rep = learn.report(job, self.ex)
+        self.assertNotEqual(rep["verdict"], "failed")
+
+    def test_a_checkout_without_the_bench_notes_it_and_still_runs(self):
+        self._commit_removal("scripts/velstand_bench.py")
+        job = self.start(iterations=4, eval="bench")["job"]
+        v = self.until(job)
+        self.assertEqual(self.stage(v, "train")["state"], "ok")
+        self.assertTrue(any("scripts/velstand_bench.py" in n for n in
+                            self.stage(v, "validate").get("notes", [])))
+
+    def test_a_checkout_without_export_fails_validate_before_any_gpu(self):
+        self._commit_removal("scripts/export.py")
+        job = self.start()["job"]
+        v = self.until(job)
+        self.assertEqual(v["failure"]["stage"], "validate")
+        self.assertIn("scripts/export.py", v["failure"]["detail"])
+        self.assertFalse(any(c["argv"][:2] == ["run", "train"]
+                             for c in self.box.calls()))
+
+    def test_needed_files_follow_the_eval_plan(self):
+        spec = learn_box.Spec(job="j1", task_id=VELSTAND, iterations=4,
+                              bench=["scripts/kick_bench.py", "--foot", "left"],
+                              render_mode="walk")
+        self.assertEqual(learn_box._needed_files(spec),
+                         ["scripts/kick_bench.py", "scripts/render_policy.py"])
 
 
 class SmokeGate(WithBox):
@@ -226,6 +331,29 @@ class BrokenSmoke(WithBox):
 
 class ResumeAfterFailure(WithBox):
     box_config = {"save_interval": 3}
+
+    def test_resume_runs_the_driver_as_the_code_writes_it_now(self):
+        # a job started under a buggy driver: the fix lands, then resume
+        self.box.configure(die_at=7)
+        job = self.start(iterations=10)["job"]
+        self.until(job)
+        stale = self.box.job_path(job, "driver.sh")
+        with open(stale, "w") as f:
+            f.write("#!/usr/bin/env bash\necho stale driver; exit 1\n")
+        learn.resume(job, self.ex)
+        v = self.until(job)
+        self.assertEqual(v["state"], "box-done")
+        with open(stale) as f:
+            self.assertEqual(f.read(), learn_box.driver_script(
+                learn._box_spec(learn.load_job(job))))
+
+    def test_box_spec_round_trips_start(self):
+        job = self.start(KICK, iterations=7, logger="offline",
+                         extra_args="--agent.seed 3")["job"]
+        self.until(job)
+        drv = self.box.read(job, "driver.sh")
+        self.assertEqual(drv, learn_box.driver_script(
+            learn._box_spec(learn.load_job(job))))
 
     def test_a_mid_train_failure_resumes_from_the_newest_checkpoint(self):
         self.box.configure(die_at=7)   # past the smoke run's 5 iterations

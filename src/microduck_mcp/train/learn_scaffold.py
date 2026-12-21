@@ -213,7 +213,10 @@ def scaffold_script(name: str, source: str) -> tuple[str, dict]:
         "done\n"
         f"grep -q 'import register as _register_{n['snake']}$' {init} && "
         f"{{ echo 'REFUSED registered {n['module']}'; exit 3; }}\n"
-        f"\"{uv}\" run list-envs > /tmp/duck-new-task.$$ 2>&1 || "
+        # list-envs exits with the number of tasks it listed (mjlab 1.3.0),
+        # so a printed table, not the rc, says whether it ran.
+        f"\"{uv}\" run list-envs > /tmp/duck-new-task.$$ 2>&1\n"
+        "grep -q '^|' /tmp/duck-new-task.$$ || "
         "{ echo 'LIST-ENVS FAILED'; tail -n 20 /tmp/duck-new-task.$$; exit 4; }\n"
         f"T={shlex.quote(n['source'])}\n"
         f"{check} /tmp/duck-new-task.$$ || "

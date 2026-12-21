@@ -53,6 +53,7 @@ DEFAULTS = {
     "layout": [65, 15],
     "iter_sleep": 0.0,
     "fail_export": False,
+    "no_gl": False,          # `uv run python -c` (the GL probe) fails
 }
 
 
@@ -148,6 +149,9 @@ def list_envs():
     print("|---|---------|")
     for i, t in enumerate(tasks()):
         print(f"| {i} | {t} |")
+    # mjlab 1.3.0's main() returns the count through the console script's
+    # sys.exit, so a healthy list-envs exits non-zero (51 on the real box).
+    return len(tasks())
 
 def flags(args, known, bools):
     """tyro-ish: --a.b-c VALUE pairs; a boolean without a value is the
@@ -313,7 +317,14 @@ def main():
         argv = argv[2:]
     cmd, rest = argv[0], argv[1:]
     if cmd == "list-envs":
-        list_envs()
+        sys.exit(list_envs())
+    elif cmd == "python" and "[shape]" in rest[1]:
+        obs, act = CFG["layout"]
+        print(f"[shape] {obs} -> {act}")
+    elif cmd == "python":
+        if CFG.get("no_gl"):
+            print("ImportError: Cannot initialize a EGL device display."); sys.exit(1)
+        print("gl ok")
     elif cmd == "train":
         train(rest)
     elif cmd == "scripts/export.py":
@@ -346,7 +357,12 @@ def alive(name):
     pid = int(open(p).read())
     try:
         os.kill(pid, 0)
-        st = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0]
+        if os.path.exists("/proc/self/stat"):
+            st = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0]
+        else:   # macOS has no /proc: ask ps (empty when the pid is gone)
+            st = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                                capture_output=True, text=True).stdout.strip()
+            st = st[:1] if st else "Z"
         if st == "Z":
             raise ProcessLookupError
     except (ProcessLookupError, FileNotFoundError):
@@ -453,6 +469,13 @@ class FakeBox:
         _script(os.path.join(self.bin, "tmux"), TMUX_STUB)
         _script(os.path.join(self.bin, "nvidia-smi"),
                 "print('NVIDIA GeForce RTX 4090 (fakebox)')\n")
+        # the files and entry point the job's later stages need (validate checks)
+        with open(os.path.join(self.repo, "pyproject.toml"), "w") as f:
+            f.write('[project.scripts]\npublish = "publish.cli:main"\n')
+        os.makedirs(os.path.join(self.repo, "scripts"), exist_ok=True)
+        for name in ("export.py", "render_policy.py", "velstand_bench.py",
+                     "sitstand_bench.py", "kick_bench.py"):
+            open(os.path.join(self.repo, "scripts", name), "w").close()
         init = os.path.join(self.repo, "src/mjlab_microduck/tasks/__init__.py")
         with open(init, "w") as f:
             f.write('"""MicroDuck tasks."""\n')
