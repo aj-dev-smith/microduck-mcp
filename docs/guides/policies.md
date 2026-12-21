@@ -1,8 +1,12 @@
 # Policies: live brain swap
 
 The duck's behaviour comes from ONNX policies — one per **role** — that the sim
-runs behind a shared 61-dimensional observation contract, exactly as on the
-robot: driving engages `walking`, a zero command returns to `standing`, and
+runs behind one of two observation layouts, exactly as on the robot: legacy
+61 -> 14 or mouth-v1 65 -> 15, picked each tick from the width of the network
+about to run, so the two can be loaded side by side (`sim/obs65.py`, after
+upstream `duck-control/src/obs.rs`). Under the mouth family the beak is joint
+9 of the observation; its action is ignored unless the export's metadata says
+`mouth = "policy"`. Then: driving engages `walking`, a zero command returns to `standing`, and
 episodic tricks time out back to standing.
 
 `duck_policy` makes those brains inspectable and mutable **while the body
@@ -27,9 +31,9 @@ duck_policy(action="swap", role="sitstand", path="~/exports/standup_1500.onnx")
 ```
 
 The contract is **refuse-before-touch**: the candidate session is built off to
-the side and its observation width checked against the incumbent's *before*
-anything is rebound. A missing file, a malformed ONNX or an observation-width
-mismatch is refused with the old brain still flying — a bad export can never
+the side and its shape checked *before* anything is rebound: 61 -> 14 or
+65 -> 15, in any role, loaded or empty. A missing file, a malformed ONNX or any
+other shape is refused with the old brain still flying — a bad export can never
 brick the body. The rebind lands between physics steps, never mid-inference.
 
 Every successful swap replies with `previous`: the path it displaced. One more

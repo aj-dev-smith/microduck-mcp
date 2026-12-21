@@ -138,20 +138,20 @@ A `rejected` verdict blocks a sim swap.
 
 ## When the sim can take the policy
 
-The sim's policy runner fixes its joint count and observation builder at
-boot, from the policies it loaded. The stock set is legacy 61-D policies.
-Its swap only compares a new file's observation width with the policy
-already in that role, and a swap into an *empty* role isn't checked at all:
-the file would fail on its next inference.
+This project's sim runs both layouts, legacy 61 -> 14 and mouth-v1 65 -> 15,
+picked each tick from the network about to run, and says so in each slot's
+`accepts` in `policy list`. An older sim fixed one layout at boot; for one of
+those (no `accepts`), all its loaded policies must share the new policy's
+width.
 
 So the deploy stage swaps only when all of these hold:
 
 1. The sim answers `policy list`.
-2. All its loaded policies share one observation width.
-3. That width equals the new policy's.
-4. The target role (`--role`, or the family's default, such as `walking`
+2. The sim accepts the new policy's width: every slot's `accepts` lists it,
+   or, for an older sim, all its loaded policies share that width.
+3. The target role (`--role`, or the family's default, such as `walking`
    for VelStand or `kick_right` for BallKick) is loaded with that width.
 
-A new task exports 65 -> 15, so against the stock sim the answer is "not
-swapped". The report explains why and gives the robot commands. To try a
-65-D policy in the sim, start the sim on a 65-D policy set first.
+A new task exports 65 -> 15, which this sim takes beside its stock legacy
+set. Against an older one-layout sim the answer is "not swapped": the report
+explains why and gives the robot commands.

@@ -30,8 +30,8 @@ Where the project is going. Shipped items stay listed for context.
       robot pages.
 - [ ] **Audio on the robot**: a `robot.play` intent and a microphone stream
       upstream, so speech plays and is heard on the duck itself.
-- [ ] **65-wide policies in the sim**: the sim builds the 61-wide
-      observation only, so new `mouth-v1` exports can't be tried there yet.
+- [x] **65-wide policies in the sim**: the sim builds both layouts, per
+      tick, from the running network's width (`sim/obs65.py`).
 - [ ] **Day-one bring-up** — work through the
       [real-robot checklist](real-robot/index.md) when the duck arrives.
 - [ ] **Body-pose intents** — crouch or lean while standing.

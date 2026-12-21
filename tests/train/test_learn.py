@@ -665,6 +665,20 @@ class SimCompatibility(unittest.TestCase):
         self.assertEqual(c, {"compatible": True, "sim_obs_len": 61,
                              "role": "kick_right"})
 
+    def test_a_two_layout_sim_takes_a_mouth_policy_beside_legacy_ones(self):
+        slots = [{**s, "accepts": [61, 65]}
+                 for s in self.slots(walking=61, standing=61, sitstand=65)]
+        c = learn.sim_compat(self.MOUTH, slots, "walking")
+        self.assertEqual(c, {"compatible": True, "sim_obs_len": 65,
+                             "role": "walking"})
+        c = learn.sim_compat(self.LEGACY, slots, "sitstand")
+        self.assertTrue(c["compatible"])
+
+    def test_a_two_layout_sim_still_needs_a_loaded_role(self):
+        slots = [{**s, "accepts": [61, 65]} for s in self.slots(walking=61)]
+        c = learn.sim_compat(self.MOUTH, slots, "kick_right")
+        self.assertIn("not width-checked", c["reason"])
+
     def test_sim_roles_match_the_server(self):
         tree = ast.parse((REPO_ROOT / "src/microduck_mcp/sim/server.py")
                          .read_text())

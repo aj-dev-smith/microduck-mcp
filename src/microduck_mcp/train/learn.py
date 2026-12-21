@@ -590,6 +590,11 @@ def sim_compat(layout: dict, slots: list[dict] | None,
     if not widths:
         return {"compatible": False,
                 "reason": "the sim has no policies loaded to compare with"}
+    # A sim that runs both layouts per tick (sim/obs65.py) says so in each
+    # slot's `accepts`; there, widths may mix and only the policy's counts.
+    accepts = [set(s["accepts"]) for s in slots if s.get("accepts")]
+    if accepts and all(obs in a for a in accepts):
+        widths = [obs]
     if len(widths) > 1:
         return {"compatible": False, "reason": f"the sim reports mixed "
                 f"observation widths {widths}; refusing to guess"}

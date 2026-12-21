@@ -37,6 +37,7 @@ import numpy as np
 
 from ..behavior.emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
 from ..behavior.machine import Machine, MachineError
+from . import obs65
 from .model import (
     LOCAL_SCENES,
     MOUTH_BODY,
@@ -465,6 +466,12 @@ class DuckSim:
             new_cmd_obs=True,
             use_projected_gravity=True,
         )
+        # Both observation layouts, legacy 61 and mouth-v1 65, chosen per
+        # tick from the network about to run (sim/obs65.py).
+        self.two_layouts = obs65.TwoLayouts(
+            self.policy, lambda: self.mouth_opening,
+            lambda v: setattr(self, "mouth_opening", float(v)),
+            DECIMATION * TIMESTEP)
         # Velocity command limits matching training ranges (walking robot).
         self.policy.vel_max_x, self.policy.vel_min_x = 0.3, -0.3
         self.policy.vel_max_y, self.policy.vel_min_y = 0.2, -0.2
@@ -1504,6 +1511,8 @@ class DuckSim:
                     "loaded": sess is not None,
                     "file": self.policy_paths.get(role),
                     "obs_dim": int(sess.get_inputs()[0].shape[-1]) if sess else None,
+                    # the widths this sim can run in the role (obs65)
+                    "accepts": [f[0] for f in obs65.FAMILIES],
                 })
             return {"ok": True, "active_policy": p.current_policy, "slots": slots}
         if action != "swap":
@@ -1521,14 +1530,15 @@ class DuckSim:
         except Exception as e:
             return {"ok": False, "error": f"ONNX load failed, incumbent untouched: {e}"}
         obs_dim = int(sess.get_inputs()[0].shape[-1])
-        incumbent = self._policy_session(role)
-        if incumbent is not None:
-            want = int(incumbent.get_inputs()[0].shape[-1])
-            if obs_dim != want:
-                return {"ok": False, "error":
-                        f"obs contract mismatch: {role} runs {want}D, "
-                        f"{os.path.basename(path)} wants {obs_dim}D — refused, "
-                        "incumbent untouched"}
+        act_dim = int(sess.get_outputs()[0].shape[-1])
+        # Either layout runs (obs65 picks it per tick), as on the robot: a
+        # legacy walk beside a mouth-family trick. Any other shape is refused.
+        if obs65.family(obs_dim, act_dim) is None:
+            return {"ok": False, "error":
+                    f"obs contract mismatch: {os.path.basename(path)} is "
+                    f"{obs_dim} -> {act_dim}, and the sim runs 61 -> 14 "
+                    "(legacy) or 65 -> 15 (mouth-v1) — refused, incumbent "
+                    "untouched"}
         if role in self.POLICY_SESSION_ATTRS:
             setattr(p, self.POLICY_SESSION_ATTRS[role], sess)
             if role == "sitstand":
@@ -1571,6 +1581,8 @@ class DuckSim:
         # the ball off the far side of the world.
         self._pet_ball_into_play()
         p.last_action = np.zeros(p.n_joints, dtype=np.float32)
+        if getattr(self, "two_layouts", None) is not None:
+            self.two_layouts.reset()
         p.vel_cmd = np.zeros(3, dtype=np.float32)
         p.head_offset[:] = 0.0
         p.body_cmd[:] = 0.0

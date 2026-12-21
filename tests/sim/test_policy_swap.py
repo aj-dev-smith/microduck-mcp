@@ -20,11 +20,15 @@ class FakeInput:
 
 
 class FakeSession:
-    def __init__(self, dim):
+    def __init__(self, dim, act=None):
         self._dim = dim
+        self._act = act if act is not None else {65: 15}.get(dim, 14)
 
     def get_inputs(self):
         return [FakeInput(self._dim)]
+
+    def get_outputs(self):
+        return [FakeInput(self._act)]
 
 
 class FakePolicy:
@@ -114,9 +118,35 @@ def test_obs_width_mismatch_refused_before_touch(tmp_path, monkeypatch):
     incumbent = srv.policy.sit_session
     out = srv._handle_policy({"action": "swap", "role": "sitstand", "path": onnx_file(tmp_path)})
     assert not out["ok"] and "obs contract mismatch" in out["error"]
-    assert "61D" in out["error"] and "74D" in out["error"]
+    assert "74 -> 14" in out["error"] and "65 -> 15" in out["error"]
     assert srv.policy.sit_session is incumbent
     assert srv.policy_paths["sitstand"] == "/old/standup_v2.onnx"
+
+
+def test_a_mouth_family_network_swaps_into_a_legacy_role(tmp_path, monkeypatch):
+    # both layouts run side by side now (obs65), as they do on the robot
+    fresh = FakeSession(65, 15)
+    stub_ort(monkeypatch, lambda path: fresh)
+    srv = make_server()
+    out = srv._handle_policy({"action": "swap", "role": "sitstand",
+                              "path": onnx_file(tmp_path)})
+    assert out["ok"], out
+    assert out["obs_dim"] == 65 and srv.policy.sit_session is fresh
+
+
+def test_a_65_wide_network_with_14_outputs_is_no_family(tmp_path, monkeypatch):
+    stub_ort(monkeypatch, lambda path: FakeSession(65, 14))
+    srv = make_server()
+    incumbent = srv.policy.sit_session
+    out = srv._handle_policy({"action": "swap", "role": "sitstand",
+                              "path": onnx_file(tmp_path)})
+    assert not out["ok"] and "65 -> 14" in out["error"]
+    assert srv.policy.sit_session is incumbent
+
+
+def test_list_says_which_widths_the_sim_runs():
+    out = make_server()._handle_policy({"action": "list"})
+    assert all(s["accepts"] == [61, 65] for s in out["slots"])
 
 
 # ── the successful swap ──────────────────────────────────────────────────────
@@ -134,11 +164,16 @@ def test_swap_rebinds_and_hands_back_the_rollback_path(tmp_path, monkeypatch):
     assert srv.policy_paths["sitstand"] == out["file"]
 
 
-def test_empty_slot_accepts_any_width(tmp_path, monkeypatch):
-    stub_ort(monkeypatch, lambda path: FakeSession(97))  # no incumbent to disagree with
+def test_empty_slot_is_shape_checked_too(tmp_path, monkeypatch):
+    # it used to take any width with no incumbent to disagree with, and
+    # fail on its first inference; the family check has no incumbent to need
+    stub_ort(monkeypatch, lambda path: FakeSession(97))
     srv = make_server()
     out = srv._handle_policy({"action": "swap", "role": "ground_pick", "path": onnx_file(tmp_path)})
-    assert out["ok"] and out["obs_dim"] == 97
+    assert not out["ok"] and "97 -> 14" in out["error"]
+    stub_ort(monkeypatch, lambda path: FakeSession(65, 15))
+    out = srv._handle_policy({"action": "swap", "role": "ground_pick", "path": onnx_file(tmp_path)})
+    assert out["ok"] and out["obs_dim"] == 65
     assert out["previous"] is None
 
 

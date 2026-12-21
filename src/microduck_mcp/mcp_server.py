@@ -247,7 +247,8 @@ class PolicySlot(BaseModel):
     file: str | None = Field(description="Resolved path of the ONNX running "
                              "this role right now (symlinks followed)")
     obs_dim: int | None = Field(description="Observation width the session "
-                                "expects — the family contract is 61")
+                                "expects: 61 (legacy, 61 -> 14) or 65 "
+                                "(mouth-v1, 65 -> 15); the sim runs both")
 
 
 class PolicyResult(BaseModel):
@@ -1006,8 +1007,8 @@ def duck_learn_start(task_id: str, iterations: int = 1000,
     final checkpoint or the best by mean reward.
 
     deploy="sim" swaps the ONNX into the running sim ONLY when its obs
-    layout matches the sim's (the stock sim runs legacy 61-D policies; new
-    tasks export 65 -> 15) and `role` (default: the family's, e.g. walking
+    layout is one the sim runs (61 -> 14 legacy or 65 -> 15 mouth-v1, side
+    by side) and `role` (default: the family's, e.g. walking
     for VelStand) is loaded — otherwise the report says why.
     deploy="robot" prepares the publish and `robotctl` commands; nothing
     ever runs on a robot. kind/duration_s go into the manifest (an episodic
