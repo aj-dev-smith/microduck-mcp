@@ -50,6 +50,7 @@ flags to `duck-sim`, `duck film` and `duck pet up`. The full list is in
 |---|---|
 | [`duck say`](../guides/voice.md) | macOS `say`, `afplay`, and `ffmpeg` on `PATH` |
 | [`duck chirp`](../guides/voice.md#the-nonverbal-voice) | `afplay`, and a voice bank rendered by the `microduck` repo's `sounds` crate (needs `cargo`) |
+| The sim on the [motors policies are trained on](run-the-sim.md#which-microduck_rl) | a current `microduck_rl` clone and `uv sync --python 3.12 --extra sim-bam` (BAM needs Python 3.12) |
 | [`duck film`](../guides/filming.md) | `ffmpeg` on `PATH` (`brew install ffmpeg`) |
 | [`duck-pet`](../guides/desktop-pet.md) | macOS (the PyObjC dependencies install only there) |
 | [`duck train`](../guides/training.md) | an ssh alias for a GPU box with `microduck_rl` checked out |

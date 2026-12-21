@@ -3,11 +3,16 @@
 Which scene (microduck_rl's own, or a template that ships with this repo and
 is bound to the microduck_rl clone at load time), compiled with the beak's
 visual geom moved onto a mocap body so `mouth` intents can open it — plus the
-import of microduck_rl's infer_policy.py, whose PolicyInference the sim drives.
+import of microduck_rl's infer_policy.py, whose PolicyInference the sim drives,
+and what that import can do (`InferPolicyApi`): microduck_rl's runner has two
+generations the sim speaks, told apart by what the module defines.
 """
 
 import importlib.util
+import inspect
 import os
+import sys
+from dataclasses import dataclass
 
 import mujoco
 import numpy as np
@@ -20,6 +25,12 @@ SCENES = {
     "plain": "src/mjlab_microduck/robot/microduck/scene.xml",
 }
 
+# Scenes this repo can stand in for when the microduck_rl clone has none.
+# microduck_rl's own scene_ball.xml went with the production-CAD export
+# (fc22603, 2026-11); its runner still names it, so a current clone has a
+# ball.xml and no scene to put it in. Same templating as LOCAL_SCENES.
+FALLBACK_SCENES = {"ball": "scene_ball.xml"}
+
 # Scenes that ship with THIS repo rather than microduck_rl. They are templates,
 # not loadable MJCF: MuJoCo resolves <include> relative to the including file
 # but `meshdir` relative to the MAIN file, so a scene living outside
@@ -27,7 +38,15 @@ SCENES = {
 # daemon is the only thing that knows where the clone is (--rl-repo), so it
 # substitutes both absolute paths at load time — see local_scene_xml().
 LOCAL_SCENES = {"desktop": "scene_desktop.xml"}
-ROBOT_XML_REL = "src/mjlab_microduck/robot/microduck/robot_allcollisions.xml"
+# The robot a scene of ours binds to: the model microduck_rl's own scene.xml
+# includes. It changed name under us — "allcollisions" became
+# "groundcontact" (8d5c18b) and "allcollisions" now names a heavier
+# every-part-collides export — so the newer name wins when the clone has it.
+ROBOT_XML_RELS = (
+    "src/mjlab_microduck/robot/microduck/robot_groundcontact.xml",
+    "src/mjlab_microduck/robot/microduck/robot_allcollisions.xml",
+)
+ROBOT_XML_REL = ROBOT_XML_RELS[-1]  # the sim-era name, kept for callers
 
 # The mouth. The real robot has a mouth servo (one of the five neck/head/mouth
 # XL330s) and a `robot.mouth` verb: opening 0 (closed) to 1 (open), sent as a
@@ -49,17 +68,89 @@ MOUTH_MAX_RAD = 0.45
 
 
 def load_infer_policy_module(rl_repo: str):
-    """Import microduck_rl's scripts/infer_policy.py as a module."""
+    """Import microduck_rl's scripts/infer_policy.py as a module.
+
+    The clone's `src/` goes on sys.path too (once): the current runner's BAM
+    path imports `mjlab_microduck.bam_servos`, a numpy-only module, at call
+    time — microduck_rl runs it from its own installed package, which this
+    process does not have (and should not: it drags in mjlab and torch).
+    """
     path = os.path.join(rl_repo, "scripts", "infer_policy.py")
     if not os.path.isfile(path):
         raise FileNotFoundError(
             f"infer_policy.py not found at {path} — pass --rl-repo pointing at a "
             "clone of https://github.com/pollen-robotics/microduck_rl"
         )
+    src = os.path.join(os.path.abspath(rl_repo), "src")
+    if os.path.isdir(src) and src not in sys.path:
+        sys.path.append(src)
     spec = importlib.util.spec_from_file_location("infer_policy", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@dataclass(frozen=True)
+class InferPolicyApi:
+    """What a loaded infer_policy.py can do, read off the module itself.
+
+    `sim-era` is microduck_rl as the harness was built against (bf19b34,
+    2026-08): MuJoCo position actuators, 61-wide policies only. `current`
+    (from efddced on, 5cb94ac when this was written) drives the joints
+    through BAM's voltage-controlled XL330 model; its later commits add the
+    training command delay and the 65-wide mouth family, each detected on
+    its own so an in-between clone gets exactly what it has.
+    """
+
+    bam: bool = False            # load_bam_model, load_mujoco_with_bam, PolicyInference(bam_ctrl=)
+    command_delay: bool = False  # BamCommandDelay: training's 3-6 physics-step lag
+    mouth: bool = False          # PolicyInference.set_mouth: the mouth actuator, 65-wide policies
+    per_joint_motors: bool = False  # load_mujoco_with_bam(per_joint_motors=): metal gears
+
+    @property
+    def name(self) -> str:
+        return "current" if self.bam else "sim-era"
+
+
+def infer_policy_api(mod) -> InferPolicyApi:
+    """Detect the infer_policy.py generation `mod` belongs to."""
+    pi = getattr(mod, "PolicyInference", None)
+    try:
+        params = inspect.signature(pi.__init__).parameters if pi else {}
+    except (TypeError, ValueError):
+        params = {}
+    loader = getattr(mod, "load_mujoco_with_bam", None)
+    try:
+        loader_params = inspect.signature(loader).parameters if loader else {}
+    except (TypeError, ValueError):
+        loader_params = {}
+    bam = (callable(loader) and callable(getattr(mod, "load_bam_model", None))
+           and "bam_ctrl" in params)
+    return InferPolicyApi(
+        bam=bam,
+        command_delay=bam and callable(getattr(mod, "BamCommandDelay", None)),
+        mouth=callable(getattr(pi, "set_mouth", None)),
+        per_joint_motors=bam and "per_joint_motors" in loader_params,
+    )
+
+
+def bam_importable() -> bool:
+    """Whether BAM (`pip install 'microduck-mcp[sim-bam]'`) is installed."""
+    try:
+        import bam.model  # noqa: F401
+        import bam.mujoco  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def robot_xml_rel(rl_repo: str) -> str:
+    """The robot MJCF a scene of ours binds to, relative to the clone."""
+    root = os.path.abspath(os.path.expanduser(rl_repo))
+    for rel in ROBOT_XML_RELS:
+        if os.path.isfile(os.path.join(root, rel)):
+            return rel
+    return ROBOT_XML_REL
 
 
 def local_scenes_dir() -> str:
@@ -84,8 +175,36 @@ def local_scenes_dir() -> str:
     return os.path.abspath("scenes")
 
 
+# The stock STAND pose by joint name (microduck_rl scene.xml's STAND key, the
+# STAND2 stance), and the mouth, on a robot that has one, at its home.
+STAND_POSE = {
+    "left_hip_yaw": 0.0, "left_hip_roll": -0.08726646259971647,
+    "left_hip_pitch": -0.457924, "left_knee": -0.004940,
+    "left_ankle": 0.452984,
+    "neck_pitch": 0.3490658503988659, "head_pitch": 0.3490658503988659,
+    "head_yaw": 0.0, "head_roll": 0.0, "mouth": 0.0,
+    "right_hip_yaw": 0.0, "right_hip_roll": 0.08726646259971647,
+    "right_hip_pitch": 0.457924, "right_knee": 0.004940,
+    "right_ankle": -0.452984,
+}
+
+
+def stand_key(robot_xml: str) -> tuple[str, str]:
+    """The STAND keyframe's joint qpos and ctrl for this robot MJCF, in its
+    own joint and actuator order, as two space-separated strings."""
+    m = mujoco.MjModel.from_xml_path(robot_xml)
+    joints = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j)
+              for j in range(m.njnt)
+              if m.jnt_type[j] != mujoco.mjtJoint.mjJNT_FREE]
+    acts = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, int(m.actuator_trnid[a, 0]))
+            for a in range(m.nu)]
+    fmt = lambda names: " ".join(repr(STAND_POSE.get(n, 0.0)) for n in names)  # noqa: E731
+    return fmt(joints), fmt(acts)
+
+
 def local_scene_xml(name: str, rl_repo: str) -> tuple[str, str]:
-    """Read one of LOCAL_SCENES and bind it to this microduck_rl clone.
+    """Read one of LOCAL_SCENES (or FALLBACK_SCENES) and bind it to this
+    microduck_rl clone.
 
     Returns (xml_text, template_path). The template names the robot MJCF and
     its mesh directory as @ROBOT_XML@ / @MESHDIR@ because neither can be
@@ -93,13 +212,14 @@ def local_scene_xml(name: str, rl_repo: str) -> tuple[str, str]:
     against the including file but `meshdir` against the MAIN file, so a scene
     over here would need two different relative roots and gets neither.
     """
-    path = os.path.join(local_scenes_dir(), LOCAL_SCENES[name])
+    fname = LOCAL_SCENES.get(name) or FALLBACK_SCENES[name]
+    path = os.path.join(local_scenes_dir(), fname)
     if not os.path.isfile(path):
         raise FileNotFoundError(
-            f"scene template {LOCAL_SCENES[name]!r} not found at {path} — set "
+            f"scene template {fname!r} not found at {path} — set "
             "DUCK_SCENES to microduck-mcp's scenes/ directory")
     robot = os.path.join(os.path.abspath(os.path.expanduser(rl_repo)),
-                         ROBOT_XML_REL)
+                         robot_xml_rel(rl_repo))
     if not os.path.isfile(robot):
         raise FileNotFoundError(
             f"robot MJCF not found at {robot} — pass --rl-repo pointing at a "
@@ -107,6 +227,10 @@ def local_scene_xml(name: str, rl_repo: str) -> tuple[str, str]:
     with open(path) as f:
         text = f.read()
     text = text.replace("@ROBOT_XML@", robot)
+    text = text.replace("@BALL_XML@", os.path.join(os.path.dirname(robot), "ball.xml"))
+    if "@STAND_QPOS@" in text or "@STAND_CTRL@" in text:
+        qpos, ctrl = stand_key(robot)
+        text = text.replace("@STAND_QPOS@", qpos).replace("@STAND_CTRL@", ctrl)
     text = text.replace("@MESHDIR@", os.path.join(os.path.dirname(robot), "assets"))
     return text, path
 
@@ -124,6 +248,10 @@ def load_model_with_mouth(xml_path: str, xml_text: str | None = None):
     try:
         spec = (mujoco.MjSpec.from_string(xml_text) if xml_text is not None
                 else mujoco.MjSpec.from_file(xml_path))
+        if any(a.name == "mouth" for a in spec.actuators):
+            # A current export: the beak is a real joint with a servo, driven
+            # like the robot's (DuckSim.mouth_tick). No plate to fake.
+            return spec.compile(), False
         plate = None
         for body in spec.bodies:
             if body.name == MOUTH_BODY:

@@ -107,7 +107,7 @@ stage_ball=False makes kicks honest: the ball is NOT teleported to the foot, so 
 
 The duck's brains, inspectable and mutable while the body runs. This is the last leg of the closed learning loop: train on the GPU box, export an ONNX, and swap it into the LIVE sim — no restart, no dropped pose, active on the next control tick.
 
-action='list' shows every role (walking, standing, sitstand, ground_pick, kick_left, kick_right, roulade), which ONNX file each is running, and which one is driving right now. action='swap' rebinds one role to a new file. The swap is validated before it lands: the new session is built off to the side, its obs width checked against the incumbent's, and any problem is refused with the old brain still flying — a bad export can never brick the body. The reply's `previous` field is the rollback: one more swap with that path undoes the experiment.
+action='list' shows every role (walking, standing, sitstand, ground_pick, kick_left, kick_right, roulade), which ONNX file each is running, and which one is driving right now. action='swap' rebinds one role to a new file. The swap is validated before it lands: the new session is built off to the side and its shape checked against the two policy families (legacy 61 -> 14, mouth-v1 65 -> 15; either runs in any role, side by side, as on the robot), and any problem is refused with the old brain still flying — a bad export can never brick the body. The reply's `previous` field is the rollback: one more swap with that path undoes the experiment.
 
 Etiquette, not enforcement: you MAY swap the role that is actively driving (that is the point of a mid-sit brain transplant), but the new policy inherits the body wherever it stands — swap experimental walking policies while the duck is standing still unless the handoff itself is what you're testing.
 
@@ -397,7 +397,7 @@ The smoke run (64 envs / 5 iterations) always gates the real run, and is skipped
 
 eval: "auto" (the family's bench and rendered clip where microduck_rl has them, else the training clip; the Gemini judge if GEMINI_API_KEY is set here), "none", or a comma list of bench,render,clip,judge. describe: what the policy should do, for the judge. pick: export the final checkpoint or the best by mean reward.
 
-deploy="sim" swaps the ONNX into the running sim ONLY when its obs layout matches the sim's (the stock sim runs legacy 61-D policies; new tasks export 65 -> 15) and `role` (default: the family's, e.g. walking for VelStand) is loaded — otherwise the report says why. deploy="robot" prepares the publish and `robotctl` commands; nothing ever runs on a robot. kind/duration_s go into the manifest (an episodic policy without duration_s gets a 4 s placeholder the report flags).
+deploy="sim" swaps the ONNX into the running sim ONLY when its obs layout is one the sim runs (61 -> 14 legacy or 65 -> 15 mouth-v1, side by side, on either microduck_rl) and `role` (default: the family's, e.g. walking for VelStand) is loaded — otherwise the report says why. deploy="robot" prepares the publish and `robotctl` commands; nothing ever runs on a robot. kind/duration_s go into the manifest (an episodic policy without duration_s gets a 4 s placeholder the report flags).
 
 Wandb is offline by default — the box needs no credentials; metrics come from the trainer's console log. dry_run=True returns the driver script and sends nothing.
 
@@ -824,12 +824,15 @@ What the head camera saw of the GOAL (pitch scene only) — fake mediad part 2. 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `active_policy` | string | yes | Which role is driving the body at this instant |
+| `families` | list\[string\] \| null |  | action='list': the policy families loaded right now — legacy (61 -> 14), mouth-v1 (65 -> 15), or both |
 | `slots` | list\[[PolicySlot](#policyslot)\] \| null |  | action='list': every role |
 | `role` | string \| null |  |  |
 | `file` | string \| null |  |  |
 | `obs_dim` | integer \| null |  |  |
+| `family` | string \| null |  | action='swap': the family of the network swapped in |
 | `previous` | string \| null |  | The path this swap displaced — pass it back to `path` to undo |
 | `note` | string \| null |  |  |
+| `warning` | string \| null |  | action='swap': something the swap did not stop but you should know, e.g. the network trained on other gears than the sim's BAM runs |
 
 ### `PolicySlot` { #policyslot }
 
@@ -838,7 +841,9 @@ What the head camera saw of the GOAL (pitch scene only) — fake mediad part 2. 
 | `role` | string | yes |  |
 | `loaded` | boolean | yes |  |
 | `file` | string \| null | yes | Resolved path of the ONNX running this role right now (symlinks followed) |
-| `obs_dim` | integer \| null | yes | Observation width the session expects — the family contract is 61 |
+| `obs_dim` | integer \| null | yes | Observation width the session expects: 61 (legacy, 61 -> 14) or 65 (mouth-v1, 65 -> 15) |
+| `family` | string \| null |  | The policy family of the network in this role: legacy or mouth-v1 (None when empty) |
+| `accepts` | list\[integer\] \| null |  | The observation widths this role takes — both families, side by side |
 
 ### `RolloutVerdict` { #rolloutverdict }
 

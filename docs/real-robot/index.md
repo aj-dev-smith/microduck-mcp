@@ -355,9 +355,11 @@ Checks:
       came from.
 - [ ] A 65-wide export from this project's training loads (step 10) and
       `robotctl health` reports no slot error.
-- [x] The harness sim builds the 65-wide observation too
-      (`src/microduck_mcp/sim/obs65.py`), so a 65-wide policy can be tried
-      in the sim first.
+- [x] The harness sim runs 65-wide policies beside 61-wide ones, on a
+      sim-era or a current `microduck_rl`
+      (`src/microduck_mcp/sim/layouts.py`,
+      [Run the sim](../getting-started/run-the-sim.md#which-microduck_rl)),
+      so a 65-wide policy can be tried in the sim first.
 
 ## 10. Installing a policy with robotctl
 

@@ -303,20 +303,19 @@
          is not a rotation at all: mj_forward normalises it to garbage and
          anything that copies this keyframe wholesale (tests/sim/test_pet_stream's
          `_reset_pose` does exactly that) gets a ball that is nowhere, in an
-         orientation that is nothing. Grow this string with the scene. -->
+         orientation that is nothing. Grow this string with the scene.
+
+         The joints in between are filled in at load (STAND_QPOS / STAND_CTRL,
+         sim.model.stand_key) from the robot this scene is bound to: the
+         production-CAD robot has a fifteenth joint, the mouth, and a
+         hand-written 14-joint pose would slide the ball's seven numbers one
+         place along on it. -->
     <keyframe>
         <key name="STAND" qpos="
         0 0 0.12 1 0 0 0
-
-        0 -0.08726646259971647 -0.457924 -0.004940 0.452984
-        0.3490658503988659 0.3490658503988659 0 0
-        0 0.08726646259971647 0.457924 0.004940 -0.452984
-
+        @STAND_QPOS@
         0.75 0 0.035 1 0 0 0"
-         ctrl="
-        0 -0.08726646259971647 -0.457924 -0.004940 0.452984
-        0.3490658503988659 0.3490658503988659 0 0
-        0 0.08726646259971647 0.457924 0.004940 -0.452984"
+         ctrl="@STAND_CTRL@"
         />
     </keyframe>
 </mujoco>

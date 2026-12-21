@@ -139,10 +139,13 @@ A `rejected` verdict blocks a sim swap.
 ## When the sim can take the policy
 
 This project's sim runs both layouts, legacy 61 -> 14 and mouth-v1 65 -> 15,
-picked each tick from the network about to run, and says so in each slot's
-`accepts` in `policy list`. An older sim fixed one layout at boot; for one of
-those (no `accepts`), all its loaded policies must share the new policy's
-width.
+side by side, picked each tick from the network about to run, and says so in
+each slot's `accepts` in `policy list`. Its swap checks a new file's shape in
+every role, empty ones included, so against it only the policy's width and
+a known role count. An older sim fixed one layout at boot; for one of those
+(no `accepts`), all its loaded policies must share the new policy's width,
+and the role must be loaded, because that sim didn't check a swap into an
+empty role.
 
 So the deploy stage swaps only when all of these hold:
 
@@ -150,8 +153,11 @@ So the deploy stage swaps only when all of these hold:
 2. The sim accepts the new policy's width: every slot's `accepts` lists it,
    or, for an older sim, all its loaded policies share that width.
 3. The target role (`--role`, or the family's default, such as `walking`
-   for VelStand or `kick_right` for BallKick) is loaded with that width.
+   for VelStand or `kick_right` for BallKick) is one the sim has. On this
+   sim it may be empty; on an older one it must be loaded with that width.
 
 A new task exports 65 -> 15, which this sim takes beside its stock legacy
-set. Against an older one-layout sim the answer is "not swapped": the report
+set, on a sim-era or a current
+[microduck_rl](../getting-started/run-the-sim.md#which-microduck_rl).
+Against an older one-layout sim the answer is "not swapped": the report
 explains why and gives the robot commands.

@@ -8,28 +8,43 @@ contract's vocabulary.
 
 `duck-avatar --body sim` serves it to agents; see [Stepping in](daemon.md).
 
-!!! warning "The sim duck needs a firm push to walk"
-    Asked for less than about 0.25 m/s, the sim duck switches to walking and
-    marks time. At 0.30 m/s it covers about 0.6 m in 5 s, drifting left. The
-    avatar layer isn't the cause: `duck drive 0.15` does the same.
+!!! warning "The sim duck needs a firm push to walk — and the networks are why"
+    Asked for less than about 0.2 m/s, every walking network the sim can run
+    switches to walking and marks time. Agents in the sim should walk at
+    0.3 m/s. The avatar layer isn't the cause: `duck drive 0.15` does the same.
 
-    Measured Dec 21, 2026, with distance moved in 5 s at each speed:
+    The suspect was the sim's motors: the sim-era runner drives MuJoCo
+    position servos, while Pollen trains against BAM's model of the XL330's
+    voltage and friction, with a 3–6 step command delay. The sim now runs
+    exactly that (see [Actuators](#actuators)), and the deadband stayed.
+    Distance moved in 5 s at each commanded speed, Dec 21, 2026:
 
-    | Walking network | 0.10 | 0.15 | 0.20 | 0.30 m/s |
-    |---|---|---|---|---|
-    | alpha (harness default) | 0.00 | 0.01 | 0.01 | 0.59 m |
-    | Pollen's `velstand.onnx` (what the robot ships) | 0.00 | 0.00 | 0.26 | 0.54 m (4 s) |
+    | Walking network | Runner | 0.10 | 0.15 | 0.20 | 0.30 m/s |
+    |---|---|---|---|---|---|
+    | alpha (harness default) | sim-era, position servos | 0.00 | 0.01 | 0.01 | 0.51 m |
+    | alpha | current, BAM | 0.00 | 0.00 | 0.01 | 0.62 m |
+    | alpha, Aug 17 | sim-era, position servos | 0.00 | 0.00 | 0.44 | 1.01 m |
+    | alpha, Aug 17 | current, BAM | 0.00 | 0.00 | 0.48 | 0.74 m |
+    | alpha, Aug 4 | sim-era, position servos | 0.00 | 0.00 | 0.30 | 1.00 m |
+    | alpha, Aug 4 | current, BAM | 0.00 | 0.00 | 0.00 | 0.74 m |
+    | Pollen's `velstand.onnx` | sim-era, position servos | 0.00 | 0.00 | 0.26 | 0.54 m (4 s) |
 
-    - **Not the cause:** the sim now scales and filters actions exactly as
-      robotd does (see below), and that changed nothing at slow speeds.
-      Pollen trains walking on commands from −0.4 to 0.4 m/s, so the networks
-      have seen slow walking.
-    - **Likely cause (unconfirmed):** the sim's motors. The sim uses MuJoCo
-      position actuators with a torque clamp, while training used a model of
-      the motors' voltage and current.
+    "Current, BAM" is microduck_rl `5cb94ac`: BAM M6, plastic gears (how
+    these networks were trained), the command delay, and the production-CAD
+    model. The Aug 17 and Aug 4 walkers are earlier `alpha_walking.onnx`
+    files from the `microduck` repo's history. Metal gears and no command
+    delay changed nothing below 0.3 m/s either.
 
-    Until that's fixed, agents in the sim should walk at 0.3 m/s. On the robot,
-    Pollen's own controller runs the same networks.
+    - **Not the cause:** the motors, the command delay, the model, or
+      robotd's action scale and filter (see below). Each was swapped for
+      the trained one and slow walking stayed the same.
+    - **What it is:** these networks don't step for small commands. Near
+      0.2 m/s, whether a walker starts at all is chancy: a second sim-era run
+      of the Aug 4 walker at 0.20 moved 0.00 m, not 0.30. Pollen trains
+      walking on −0.4 to 0.4 m/s, so a newer network may behave differently.
+    - **Still to measure:** `velstand.onnx` on BAM. Its row above is from the
+      position servos, and it lives on the Hugging Face Hub, which wasn't
+      reachable when this was measured.
 
 ## Opening it
 
@@ -69,6 +84,44 @@ that the sim doesn't is tried as an emote of the same name.
 intent) or `standing`. `controller` is always `avatar`. `extra` carries the sim-only fields an agent may want —
 `sim_time_s`, `active_policy`, `machine`, `ball_seen`, `goal` — when present.
 
+## Actuators
+
+On a current `microduck_rl`, the sim drives the joints with the actuator
+model Pollen trains every policy against. This is BAM's model of the XL330:
+the servo's voltage control and its load-dependent friction, on a 7.4 V
+battery with a little sag. Each physics step it acts on a target 3–6 steps
+old, which is training's command delay. Both come from the runner itself
+(`microduck_rl: scripts/infer_policy.py`, `load_mujoco_with_bam` and
+`BamCommandDelay`), so the sim follows wherever Pollen takes them.
+
+`--gears` picks the knee, hip-pitch and neck-pitch servos. Training has used
+metal-gear XL330-M288-Ts there since Dec 1, 2026, and all-plastic before.
+`auto` gives metal to 65-wide policies and plastic to 61-wide ones. The
+difference is real: in 2.5 s at a 1.5 rad/s turn command, the alpha walker
+turned 100° on plastic but only 10° on metal.
+
+A sim-era `microduck_rl` has none of this and drives the MJCF's position
+servos, as before. So does `--actuator position`. See
+[Run the sim](../getting-started/run-the-sim.md#which-microduck_rl) for
+what's needed.
+
+## The mouth
+
+On the production-CAD model the beak is a real joint with a servo, and the
+sim moves it the way the robot does. The opening from a `mouth` intent, a
+spoken line or an emote becomes the servo's target, from −5° closed to 30°
+open:
+
+- under a 61-wide policy, the mouth holds that target while the policy
+  drives the other 14 joints;
+- under a 65-wide (`mouth-v1`) policy, the target is the policy's 1-wide
+  mouth command (`upstream:duck-control/src/obs.rs`). Unless the network's
+  ONNX metadata says `mouth = "policy"`, its mouth action is replaced by the
+  one that puts the beak on that command, as robotd does.
+
+On a sim-era model, which has no mouth joint, the beak is a mocap plate that
+opens without touching the physics, as before.
+
 ## Control tuning
 
 The sim turns each action into joint targets the way robotd does
@@ -78,7 +131,11 @@ The sim turns each action into joint targets the way robotd does
   1.0;
 - every target goes through a first-order low-pass against the previous
   tick's target, 0.5 on the four head joints and 0.7 on the legs. These are
-  the values the networks were trained with.
+  the values the networks were trained with. The mouth is never filtered.
+
+The current runner applies no scale or filter of its own, so nothing is
+applied twice. Its command delay is the servo's own lag, which comes after
+robotd's filter on the robot too.
 
 `duck-sim --control-tuning legacy` restores the prototype runner's
 behaviour: scale 1.0 everywhere and no filter.

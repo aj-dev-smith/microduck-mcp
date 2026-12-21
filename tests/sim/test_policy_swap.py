@@ -124,7 +124,7 @@ def test_obs_width_mismatch_refused_before_touch(tmp_path, monkeypatch):
 
 
 def test_a_mouth_family_network_swaps_into_a_legacy_role(tmp_path, monkeypatch):
-    # both layouts run side by side now (obs65), as they do on the robot
+    # both layouts run side by side now (sim/layouts.py), as they do on the robot
     fresh = FakeSession(65, 15)
     stub_ort(monkeypatch, lambda path: fresh)
     srv = make_server()
@@ -162,6 +162,24 @@ def test_swap_rebinds_and_hands_back_the_rollback_path(tmp_path, monkeypatch):
     assert srv.policy.is_sitstand, "a sitstand swap must arm the sit trick"
     assert out["previous"] == "/old/standup_v2.onnx", "the one-call rollback"
     assert srv.policy_paths["sitstand"] == out["file"]
+
+
+def test_swapping_the_driving_role_drives_from_the_next_tick(tmp_path, monkeypatch):
+    # The runner re-reads walking_session only when it switches roles, so a
+    # swap of the role that is driving must rebind its ort_session too —
+    # otherwise the old brain keeps flying until the next role change.
+    fresh = FakeSession(65, 15)
+    stub_ort(monkeypatch, lambda path: fresh)
+    srv = make_server()
+    srv.policy.current_policy = "walking"
+    srv.policy.ort_session = srv.policy.walking_session
+    out = srv._handle_policy({"action": "swap", "role": "walking", "path": onnx_file(tmp_path)})
+    assert out["ok"], out
+    assert srv.policy.ort_session is fresh
+    # ...and a role that is not driving leaves the driver alone
+    driver = srv.policy.ort_session
+    out = srv._handle_policy({"action": "swap", "role": "standing", "path": onnx_file(tmp_path)})
+    assert out["ok"] and srv.policy.ort_session is driver
 
 
 def test_empty_slot_is_shape_checked_too(tmp_path, monkeypatch):

@@ -573,13 +573,16 @@ def sim_compat(layout: dict, slots: list[dict] | None,
                role: str | None) -> dict:
     """Can this policy be swapped into the running sim, in this role?
 
-    `slots` is the sim's `policy list` (role, loaded, obs_dim); None means
-    no sim answered. The sim runs one layout for all its roles (its
-    PolicyInference fixes the joint count at boot), so the running family
-    is read off the loaded slots and must equal the policy's. The role must
-    be LOADED with that width: the sim checks a swap only against an
-    incumbent, and an empty role would take any file unchecked and fail on
-    its next inference.
+    `slots` is the sim's `policy list` (role, loaded, obs_dim, accepts);
+    None means no sim answered. A sim that runs both layouts side by side
+    (sim/layouts.py) lists the widths every role takes in `accepts` and
+    checks a swap's shape in every role, empty ones included, so there only
+    the policy's width and a known role count. An older sim ran one layout
+    for all its roles (its PolicyInference fixed the joint count at boot):
+    the running family is read off the loaded slots and must equal the
+    policy's, and the role must be LOADED with that width, because that sim
+    checked a swap only against an incumbent and an empty role would take
+    any file unchecked and fail on its next inference.
     """
     obs = layout.get("obs_len")
     if slots is None:
@@ -590,10 +593,11 @@ def sim_compat(layout: dict, slots: list[dict] | None,
     if not widths:
         return {"compatible": False,
                 "reason": "the sim has no policies loaded to compare with"}
-    # A sim that runs both layouts per tick (sim/obs65.py) says so in each
+    # A sim that runs both layouts per tick (sim/layouts.py) says so in each
     # slot's `accepts`; there, widths may mix and only the policy's counts.
     accepts = [set(s["accepts"]) for s in slots if s.get("accepts")]
-    if accepts and all(obs in a for a in accepts):
+    side_by_side = bool(accepts) and len(accepts) == len(slots)
+    if side_by_side and all(obs in a for a in accepts):
         widths = [obs]
     if len(widths) > 1:
         return {"compatible": False, "reason": f"the sim reports mixed "
@@ -615,6 +619,8 @@ def sim_compat(layout: dict, slots: list[dict] | None,
                 "reason": "which role? This task's family has no default "
                           f"sim role — pass role (one of {SIM_ROLES})"}
     slot = next((s for s in slots if s.get("role") == role), None)
+    if slot and side_by_side and obs in set(slot["accepts"]):
+        return {"compatible": True, "sim_obs_len": running, "role": role}
     if not slot or not slot.get("loaded"):
         return {"compatible": False, "sim_obs_len": running, "reason": (
             f"the sim has no {role} policy loaded: a swap into an empty "

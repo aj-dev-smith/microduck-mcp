@@ -674,10 +674,23 @@ class SimCompatibility(unittest.TestCase):
         c = learn.sim_compat(self.LEGACY, slots, "sitstand")
         self.assertTrue(c["compatible"])
 
-    def test_a_two_layout_sim_still_needs_a_loaded_role(self):
+    def test_a_two_layout_sim_takes_an_empty_role(self):
+        # its swap checks the shape in every role, empty ones included
         slots = [{**s, "accepts": [61, 65]} for s in self.slots(walking=61)]
         c = learn.sim_compat(self.MOUTH, slots, "kick_right")
-        self.assertIn("not width-checked", c["reason"])
+        self.assertEqual(c, {"compatible": True, "sim_obs_len": 65,
+                             "role": "kick_right"})
+
+    def test_a_two_layout_sim_still_needs_a_role_it_has(self):
+        slots = [{**s, "accepts": [61, 65]} for s in self.slots(walking=61)]
+        c = learn.sim_compat(self.MOUTH, slots, "moonwalk")
+        self.assertFalse(c["compatible"])
+
+    def test_a_width_no_role_accepts_is_refused(self):
+        slots = [{**s, "accepts": [61]} for s in self.slots(walking=61)]
+        c = learn.sim_compat(self.MOUTH, slots, "walking")
+        self.assertFalse(c["compatible"])
+        self.assertIn("fixes its joint count", c["reason"])
 
     def test_sim_roles_match_the_server(self):
         tree = ast.parse((REPO_ROOT / "src/microduck_mcp/sim/server.py")

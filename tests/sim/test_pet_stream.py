@@ -29,6 +29,7 @@ from microduck_mcp.sim.model import (
     MOUTH_BODY,
     local_scene_xml,
     local_scenes_dir,
+    robot_xml_rel,
 )
 from microduck_mcp.sim.server import (
     DUCK_HEIGHT_M,
@@ -72,6 +73,16 @@ def _desktop_model():
 
 
 _MODEL, _DATA = _desktop_model()
+# The toy's qpos address: 21 behind the sim-era robot's 14 joints, 22 behind
+# the production-CAD robot's 15 (the mouth). By name, never by number.
+def _ball_adrs(model) -> tuple:
+    import mujoco
+    j = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "ball_free")
+    return int(model.jnt_qposadr[j]), int(model.jnt_dofadr[j])
+
+
+# ...and its qvel address, 20 or 21 for the same reason.
+_BALL, _BALL_V = _ball_adrs(_MODEL) if _MODEL is not None else (21, 20)
 needs_model = unittest.skipIf(
     _MODEL is None, f"no microduck_rl clone at {RL_REPO} — scene tests skipped")
 
@@ -244,8 +255,12 @@ class SceneTemplate(unittest.TestCase):
         # substituted only one would compile on this machine and nowhere else.
         self.assertNotIn("@ROBOT_XML@", text)
         self.assertNotIn("@MESHDIR@", text)
-        self.assertIn("robot_allcollisions.xml", text)
+        # The robot the clone's own scene.xml uses: groundcontact on a
+        # current clone, allcollisions on a sim-era one.
+        self.assertIn(os.path.basename(robot_xml_rel(RL_REPO)), text)
         self.assertIn(os.path.join("microduck", "assets"), text)
+        self.assertNotIn("@STAND_QPOS@", text)
+        self.assertNotIn("@STAND_CTRL@", text)
 
     def test_a_missing_rl_repo_says_so(self):
         with self.assertRaises(FileNotFoundError) as e:
@@ -481,8 +496,8 @@ class BallInTheScene(unittest.TestCase):
         # this keyframe wholesale, so a short one would put the ball nowhere
         # in an orientation that is nothing, in every physics test below.
         self.assertEqual(_MODEL.key_qpos.shape[1], _MODEL.nq)
-        np.testing.assert_allclose(_MODEL.key_qpos[0][21:24], [0.75, 0.0, 0.035])
-        self.assertAlmostEqual(float(np.linalg.norm(_MODEL.key_qpos[0][24:28])),
+        np.testing.assert_allclose(_MODEL.key_qpos[0][_BALL:_BALL + 3], [0.75, 0.0, 0.035])
+        self.assertAlmostEqual(float(np.linalg.norm(_MODEL.key_qpos[0][_BALL + 3:_BALL + 7])),
                                1.0, places=6)
 
     def test_the_ball_is_its_own_thing_in_the_masks(self):
@@ -523,8 +538,8 @@ class BallInTheScene(unittest.TestCase):
         _reset_pose(sim)
         _settle(sim, 200)
         # Park the toy beside the duck, inside the frame, clear of the beak.
-        sim.data.qpos[21:24] = [0.18, 0.0, 0.035]
-        sim.data.qpos[24:28] = [1, 0, 0, 0]
+        sim.data.qpos[_BALL:_BALL + 3] = [0.18, 0.0, 0.035]
+        sim.data.qpos[_BALL + 3:_BALL + 7] = [1, 0, 0, 0]
         mujoco.mj_forward(sim.model, sim.data)
         sim._pet_cache = None
         try:
@@ -560,7 +575,7 @@ class BallInTheScene(unittest.TestCase):
         import mujoco
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
-        sim.data.qpos[21] = 0.14
+        sim.data.qpos[_BALL] = 0.14
         mujoco.mj_forward(sim.model, sim.data)
         sim._pet_seg_ok = False
         try:
@@ -603,11 +618,11 @@ class BallInTheScene(unittest.TestCase):
                                 "wall_margin_m": 0.1227})
         wall = sim._pet_wall_x()
         _reset_pose(sim)
-        sim.data.qpos[21:24] = [0.0, 0.0, 0.035]
-        sim.data.qvel[20] = 2.0          # PET_PUSH_MAX, straight at the wall
+        sim.data.qpos[_BALL:_BALL + 3] = [0.0, 0.0, 0.035]
+        sim.data.qvel[_BALL_V] = 2.0          # PET_PUSH_MAX, straight at the wall
         mujoco.mj_forward(sim.model, sim.data)
         _settle(sim, 600)
-        x = float(sim.data.qpos[21])
+        x = float(sim.data.qpos[_BALL])
         self.assertLess(abs(x), wall,
                         f"the ball ended up at x={x:.3f}, past ±{wall:.3f}")
 
@@ -626,17 +641,17 @@ class BallInTheScene(unittest.TestCase):
         from microduck_mcp.sim.server import PET_BALL_WALL_PAD_M
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
-        self.assertAlmostEqual(float(sim.data.qpos[21]), 0.75, places=6)
+        self.assertAlmostEqual(float(sim.data.qpos[_BALL]), 0.75, places=6)
         sim._handle_pet_config({"screen_width_m": 1512 / 875.0,
                                 "wall_margin_m": 0.1227})
         wall = sim._pet_wall_x()
         self.assertLess(wall, 0.75, "this screen is not the narrow one")
-        x = float(sim.data.qpos[21])
+        x = float(sim.data.qpos[_BALL])
         self.assertLessEqual(abs(x), wall - 0.02 - 0.035 - PET_BALL_WALL_PAD_M
                              + 1e-9, f"the toy is still in the wall at {x:.4f}")
         # ...and it stays there rather than being flung out of the world.
         _settle(sim, 400)
-        self.assertLess(abs(float(sim.data.qpos[21])), wall)
+        self.assertLess(abs(float(sim.data.qpos[_BALL])), wall)
 
     def test_the_toy_is_put_back_in_play_on_a_reset_too(self):
         # `_handle_reset` restores `_qpos0`, which is the SCENE's number
@@ -653,7 +668,7 @@ class BallInTheScene(unittest.TestCase):
         wall = sim._pet_wall_x()
         _stub_for_reset(sim)
         sim._handle_reset()
-        self.assertLess(abs(float(sim.data.qpos[21])), wall,
+        self.assertLess(abs(float(sim.data.qpos[_BALL])), wall,
                         "the reset put the toy back inside the wall")
 
     def test_a_toy_already_in_play_is_left_exactly_where_it_lies(self):
@@ -663,21 +678,21 @@ class BallInTheScene(unittest.TestCase):
         import mujoco
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
-        sim.data.qpos[21:24] = [0.30, 0.0, 0.035]
-        sim.data.qvel[20] = 0.7
+        sim.data.qpos[_BALL:_BALL + 3] = [0.30, 0.0, 0.035]
+        sim.data.qvel[_BALL_V] = 0.7
         self.assertFalse(sim._pet_ball_into_play())
-        self.assertAlmostEqual(float(sim.data.qpos[21]), 0.30, places=6)
-        self.assertAlmostEqual(float(sim.data.qvel[20]), 0.7, places=6)
+        self.assertAlmostEqual(float(sim.data.qpos[_BALL]), 0.30, places=6)
+        self.assertAlmostEqual(float(sim.data.qvel[_BALL_V]), 0.7, places=6)
 
     def test_a_toy_that_had_to_be_moved_is_not_still_rolling(self):
         import mujoco
         sim = _pet_sim(_MODEL, mujoco.MjData(_MODEL))
         _reset_pose(sim)
-        sim.data.qpos[21:24] = [3.2, 0.0, 0.035]
-        sim.data.qvel[20:23] = [1.5, 0.0, 0.0]
+        sim.data.qpos[_BALL:_BALL + 3] = [3.2, 0.0, 0.035]
+        sim.data.qvel[_BALL_V:_BALL_V + 3] = [1.5, 0.0, 0.0]
         self.assertTrue(sim._pet_ball_into_play())
-        self.assertLess(abs(float(sim.data.qpos[21])), sim._pet_wall_x())
-        self.assertTrue(np.allclose(sim.data.qvel[20:26], 0.0))
+        self.assertLess(abs(float(sim.data.qpos[_BALL])), sim._pet_wall_x())
+        self.assertTrue(np.allclose(sim.data.qvel[_BALL_V:_BALL_V + 6], 0.0))
 
 
 class KickPolicyGate(unittest.TestCase):

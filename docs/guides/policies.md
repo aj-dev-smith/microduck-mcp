@@ -2,10 +2,13 @@
 
 The duck's behaviour comes from ONNX policies — one per **role** — that the sim
 runs behind one of two observation layouts, exactly as on the robot: legacy
-61 -> 14 or mouth-v1 65 -> 15, picked each tick from the width of the network
-about to run, so the two can be loaded side by side (`sim/obs65.py`, after
-upstream `duck-control/src/obs.rs`). Under the mouth family the beak is joint
-9 of the observation; its action is ignored unless the export's metadata says
+61 -> 14 or mouth-v1 65 -> 15, picked each tick from the network about to
+run, so the two can be loaded side by side on either
+[microduck_rl clone](../getting-started/run-the-sim.md#which-microduck_rl)
+(`sim/layouts.py`, after upstream `duck-control/src/obs.rs`; see
+[Sim body](../avatar/sim-body.md#two-policy-families-side-by-side)). Under
+the mouth family the beak is joint 9 of the observation; its action is
+replaced by the commanded mouth unless the export's metadata says
 `mouth = "policy"`. Then: driving engages `walking`, a zero command returns to `standing`, and
 episodic tricks time out back to standing.
 
@@ -32,8 +35,9 @@ duck_policy(action="swap", role="sitstand", path="~/exports/standup_1500.onnx")
 
 The contract is **refuse-before-touch**: the candidate session is built off to
 the side and its shape checked *before* anything is rebound: 61 -> 14 or
-65 -> 15, in any role, loaded or empty. A missing file, a malformed ONNX or any
-other shape is refused with the old brain still flying — a bad export can never
+65 -> 15, in any role, loaded or empty, beside networks of either family. A
+missing file, a malformed ONNX, any other shape, or a `mouth` metadata value
+the daemon would refuse is refused with the old brain still flying — a bad export can never
 brick the body. The rebind lands between physics steps, never mid-inference.
 
 Every successful swap replies with `previous`: the path it displaced. One more

@@ -9,7 +9,7 @@ the flag wins when both are given.
 | `MICRODUCK_RL_REPO` | `duck-sim`, `duck film` (`--rl-repo`) | `../microduck_rl` | A `microduck_rl` clone: scenes and policy inference |
 | `MICRODUCK_POLICIES` | `duck-sim`, `duck film` (`--policies`) | `../microduck/policies` | Directory of ONNX policies (the `microduck` repo's `policies/`) |
 | `DUCK_EMOTES` | `duck-sim` (`--emotes`) | `emotes` (under the working directory) | Directory of [emote TOML](emote-toml.md) files |
-| `DUCK_SCENES` | `duck-sim` | the packaged `scenes/`, then the checkout's, then `./scenes` | Where the repo's own scenes (such as `desktop`) are found |
+| `DUCK_SCENES` | `duck-sim` | the packaged `scenes/`, then the checkout's, then `./scenes` | Where the repo's own scenes (such as `desktop`, and the `ball` scene for a clone without one) are found |
 | `DUCK_VOICE_BANK` | `duck-sim`, `duck say`, `duck chirp`, `duck film` (`--voice-bank`); `duck-mcp` tools when no `voice_bank` is passed | none | Directory of voice-bank WAVs for the nonverbal calls |
 | `MICRODUCK_SOUNDS_REPO` | `duck film` | the repo containing `--policies` | The `microduck` checkout whose `sounds` crate can render a voice bank when none is given |
 | `DUCK_FFMPEG` | `duck film` (`--ffmpeg`) | `ffmpeg` on `PATH` | The ffmpeg binary to encode with |

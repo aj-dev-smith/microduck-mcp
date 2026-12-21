@@ -248,20 +248,36 @@ class PolicySlot(BaseModel):
                              "this role right now (symlinks followed)")
     obs_dim: int | None = Field(description="Observation width the session "
                                 "expects: 61 (legacy, 61 -> 14) or 65 "
-                                "(mouth-v1, 65 -> 15); the sim runs both")
+                                "(mouth-v1, 65 -> 15)")
+    family: str | None = Field(default=None, description="The policy family "
+                               "of the network in this role: legacy or "
+                               "mouth-v1 (None when empty)")
+    accepts: list[int] | None = Field(default=None, description="The "
+                                      "observation widths this role takes — "
+                                      "both families, side by side")
 
 
 class PolicyResult(BaseModel):
     active_policy: str = Field(description="Which role is driving the body "
                                "at this instant")
+    families: list[str] | None = Field(default=None, description="action="
+                                       "'list': the policy families loaded "
+                                       "right now — legacy (61 -> 14), "
+                                       "mouth-v1 (65 -> 15), or both")
     slots: list[PolicySlot] | None = Field(default=None,
                                            description="action='list': every role")
     role: str | None = None
     file: str | None = None
     obs_dim: int | None = None
+    family: str | None = Field(default=None, description="action='swap': "
+                               "the family of the network swapped in")
     previous: str | None = Field(default=None, description="The path this swap "
                                  "displaced — pass it back to `path` to undo")
     note: str | None = None
+    warning: str | None = Field(default=None, description="action='swap': "
+                                "something the swap did not stop but you "
+                                "should know, e.g. the network trained on "
+                                "other gears than the sim's BAM runs")
 
 
 @mcp.tool(title="Duck brains", annotations=_INTENT)
@@ -276,9 +292,10 @@ def duck_policy(action: Literal["list", "swap"] = "list",
     kick_left, kick_right, roulade), which ONNX file each is running, and
     which one is driving right now. action='swap' rebinds one role to a new
     file. The swap is validated before it lands: the new session is built off
-    to the side, its obs width checked against the incumbent's, and any
-    problem is refused with the old brain still flying — a bad export can
-    never brick the body. The reply's `previous` field is the rollback: one
+    to the side and its shape checked against the two policy families
+    (legacy 61 -> 14, mouth-v1 65 -> 15; either runs in any role, side by
+    side, as on the robot), and any problem is refused with the old brain
+    still flying — a bad export can never brick the body. The reply's `previous` field is the rollback: one
     more swap with that path undoes the experiment.
 
     Etiquette, not enforcement: you MAY swap the role that is actively
@@ -1008,7 +1025,7 @@ def duck_learn_start(task_id: str, iterations: int = 1000,
 
     deploy="sim" swaps the ONNX into the running sim ONLY when its obs
     layout is one the sim runs (61 -> 14 legacy or 65 -> 15 mouth-v1, side
-    by side) and `role` (default: the family's, e.g. walking
+    by side, on either microduck_rl) and `role` (default: the family's, e.g. walking
     for VelStand) is loaded — otherwise the report says why.
     deploy="robot" prepares the publish and `robotctl` commands; nothing
     ever runs on a robot. kind/duration_s go into the manifest (an episodic
