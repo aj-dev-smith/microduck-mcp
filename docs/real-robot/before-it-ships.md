@@ -134,15 +134,18 @@ tests, and re-run within the three turns.
 
 ## 7. 65-wide policies in the sim
 
-Done in the sim, Dec 21, 2026: on a current `microduck_rl` the sim builds
-the 65-wide observation through the runner itself, picking the family from
-the networks' shapes. The mouth is joint 9, and the sim's beak feeds the
-1-wide mouth command. See [Sim body](../avatar/sim-body.md#the-mouth).
+Done in the sim, Dec 21, 2026: the sim runs 65-wide networks beside 61-wide
+ones, on a sim-era or a current `microduck_rl`, feeding each the layout its
+shape names (`src/microduck_mcp/sim/layouts.py`). The mouth is joint 9, and
+the sim's beak feeds the 1-wide mouth command. See
+[Sim body](../avatar/sim-body.md#two-policy-families-side-by-side).
 
-What's checked: a 65-wide network loads, sees `obs[64]` follow the beak, and
-puts the mouth servo on its command under a robot-owned mouth, at the
-walking scale too. The network used was a stand-in from the test fixtures,
-not a trained policy.
+What's checked: on both clones, a mixed directory boots and each family
+drives in turn (standing, walking, a roulade, a live swap across families);
+the observations match microduck_rl's own builder value for value; and a
+robot-owned mouth lands the servo on its command, at the walking scale too.
+The networks used were stand-ins from the test fixtures, not trained
+policies.
 
 Still to do: run the step 4 export in the sim on a current clone with the
 `sim-bam` extra, and record how it walks:
@@ -153,8 +156,10 @@ mkdir -p /tmp/pol65 && cp <export>/policy.onnx /tmp/pol65/alpha_walking.onnx
 uv run duck-sim --rl-repo <current microduck_rl> --policies /tmp/pol65
 ```
 
-A 65-wide walker needs 65-wide company: put no 61-wide files in that
-directory.
+The other roles may stay 61-wide: copy the stock set in beside it to see a
+65-wide walker hand over to the legacy standing network and back. With any
+65-wide file loaded, BAM's `--gears auto` picks metal, which is what a
+December export trained on.
 
 ## 8. Soak
 

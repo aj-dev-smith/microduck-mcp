@@ -96,31 +96,74 @@ old, which is training's command delay. Both come from the runner itself
 
 `--gears` picks the knee, hip-pitch and neck-pitch servos. Training has used
 metal-gear XL330-M288-Ts there since Dec 1, 2026, and all-plastic before.
-`auto` gives metal to 65-wide policies and plastic to 61-wide ones. The
-difference is real: in 2.5 s at a 1.5 rad/s turn command, the alpha walker
-turned 100° on plastic but only 10° on metal.
+A robot has one set of gears, so the sim picks one at boot: `auto` gives
+metal when any 65-wide policy is loaded and plastic for an all-61-wide set.
+The difference is real: in 2.5 s at a 1.5 rad/s turn command, the alpha
+walker turned 100° on plastic but only 10° on metal. So a mixed directory
+runs its 61-wide networks on gears they weren't trained on, and the boot log
+says so; `--gears plastic` rehearses them on their own. A live swap never
+changes the gears, but its reply carries a `warning` when the new network's
+family trained on the other set.
 
 A sim-era `microduck_rl` has none of this and drives the MJCF's position
 servos, as before. So does `--actuator position`. See
 [Run the sim](../getting-started/run-the-sim.md#which-microduck_rl) for
 what's needed.
 
+## Two policy families, side by side
+
+The robot runs networks of both families in one process and tells them apart
+by shape (`upstream:duck-control/src/obs.rs`): legacy, 61 inputs to 14
+actions, and `mouth-v1`, 65 to 15, where the mouth is joint 9 of the
+position, velocity and previous-action blocks and a 1-wide mouth command
+follows the 13-wide command block. The sim does the same, on both clones. A
+policies directory may mix them, a [live swap](../guides/policies.md) may
+put either family in any role, and the network about to run is fed its own
+layout every tick. A legacy walk can hand over to a `mouth-v1` trick and
+back.
+
+That takes one piece of the sim's own: `src/microduck_mcp/sim/layouts.py`.
+microduck_rl's runner builds a single layout for every network it holds, and
+a current runner refuses outright to load networks with different action
+sizes. So the sim builds the runner on the family of the first driving role
+it finds (walking, then standing, then sitstand), binds the other family's
+networks afterwards the way a live swap does, and takes over observation
+building from the runner: `PolicyIO` builds whichever layout the running
+network takes, from the runner's own sensors and command block, and hands
+back actions in the runner's width, so robotd's tuning, the BAM command
+delay and the runner's actuator write never see the other family. The suite
+checks it against the runner's own observation builder, value for value, on
+both clones and both ways of building the runner
+(`tests/sim/test_layouts.py`).
+
+| | Sim-era clone | Current clone |
+|---|---|---|
+| Runner built on | legs only (14 joints) | the first driving role's family: 14 joints, or 15 with the mouth |
+| The mouth a 65-wide network sees | the plate's opening as an angle, and its rate | the beak joint's own angle and velocity |
+| Where its mouth action goes | the plate, if the network owns the mouth | the beak servo, if the network owns the mouth |
+
 ## The mouth
 
 On the production-CAD model the beak is a real joint with a servo, and the
 sim moves it the way the robot does. The opening from a `mouth` intent, a
 spoken line or an emote becomes the servo's target, from −5° closed to 30°
-open:
+open, set before each inference:
 
 - under a 61-wide policy, the mouth holds that target while the policy
   drives the other 14 joints;
 - under a 65-wide (`mouth-v1`) policy, the target is the policy's 1-wide
-  mouth command (`upstream:duck-control/src/obs.rs`). Unless the network's
-  ONNX metadata says `mouth = "policy"`, its mouth action is replaced by the
-  one that puts the beak on that command, as robotd does.
+  mouth command. Unless the network's ONNX metadata says
+  `mouth = "policy"`, its mouth action is replaced by the one that puts the
+  beak on that command, `(target − home) / action scale`, and that is the
+  previous action the next observation sees, as robotd does. Under
+  `"policy"` its mouth action drives the beak. Any other value is refused,
+  at boot or at the swap, as the daemon refuses it.
 
 On a sim-era model, which has no mouth joint, the beak is a mocap plate that
-opens without touching the physics, as before.
+opens without touching the physics. A 65-wide network still gets a mouth: the
+angle the plate's opening stands for, and that angle's rate per tick. A
+network that owns the mouth moves the plate; the commanded opening it sees
+stays the one the sim was asked for.
 
 ## Control tuning
 

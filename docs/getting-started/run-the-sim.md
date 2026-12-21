@@ -50,7 +50,7 @@ uv run mjpython -m microduck_mcp.sim.server --viewer \
 | `--voice-bank DIR` | Voice-bank wavs for the chirps a machine's lines and emotes use |
 | `--no-voice` | Never speak a machine's `say` lines aloud |
 | `--actuator KIND` | `auto` (default), `bam` or `position`: see [below](#which-microduck_rl) |
-| `--gears KIND` | Under BAM: `auto` (default: metal for 65-wide policies, plastic for 61-wide), `metal` or `plastic` |
+| `--gears KIND` | Under BAM: `auto` (default: metal when any 65-wide policy is loaded, plastic for an all-61-wide set), `metal` or `plastic` |
 | `--no-command-delay` | Under BAM: skip training's 3–6 physics-step command delay |
 
 Every flag is in the [CLI reference](../reference/cli.md#program-duck-sim).
@@ -69,7 +69,8 @@ microduck_rl runner: current (bam=True, command_delay=True, mouth=True) — actu
 |---|---|---|
 | Joints | MuJoCo position servos | BAM's XL330 model, as in training, with its command delay |
 | Model | the first CAD export, no mouth joint | the production CAD, with a servoed mouth |
-| Policies | 61-wide | 61-wide and 65-wide (`mouth-v1`) |
+| Mouth | a cosmetic plate the policies never touch | a servoed joint, as on the robot |
+| Policies | 61-wide and 65-wide (`mouth-v1`), side by side | 61-wide and 65-wide (`mouth-v1`), side by side |
 
 Policies are trained against BAM, so on a current clone the sim drives the
 joints with it. BAM isn't on PyPI and needs Python 3.12; install it with the
@@ -83,11 +84,20 @@ Without it, a current clone still runs, on position servos, and the boot log
 warns that those aren't the motors the policies were trained on.
 `--actuator bam` refuses to start instead of falling back.
 
-The sim runs one policy family at a time, chosen from the ONNX files' own
-shapes. A directory that mixes 61-wide and 65-wide files is refused at boot,
-and so is a [live swap](../guides/policies.md) across families. (The robot
-can mix them.) What the mouth does in each family is in
-[Sim body](../avatar/sim-body.md#the-mouth).
+Both policy families run side by side, on either clone, as they do on the
+robot: a policies directory may mix 61-wide (legacy) and 65-wide
+(`mouth-v1`) files, and a [live swap](../guides/policies.md) may put either
+family in any role. Each file's family is read off its ONNX shape at boot,
+and the boot log says which role runs which:
+
+```text
+Policies: legacy (61 -> 14): roulade, standing; mouth-v1 (65 -> 15): walking — runner view: mouth, mouth: JointMouth
+```
+
+A file of any other shape, or a 65-wide file whose `mouth` metadata is
+neither `robot` nor `policy`, stops the boot naming the file. How the two
+layouts share one runner, and what the mouth does in each, is in
+[Sim body](../avatar/sim-body.md#two-policy-families-side-by-side).
 
 A current clone no longer ships `scene_ball.xml`, so the default `ball`
 scene is rebuilt from the clone's robot and `ball.xml`
