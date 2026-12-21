@@ -393,7 +393,7 @@ class MatchFilm:
         sim = self.sim
         sim.policy.update_ground_pick_phase(self.dt)
         sim.policy.update_behavior(self.dt)
-        sim.policy.apply_action(sim.policy.infer())
+        sim.apply_action(sim.policy.infer())
         sim.mouth_opening = float(min(1.0, max(0.0, mouth)))
         sim.mouth_tick()
         for _ in range(ss.DECIMATION):

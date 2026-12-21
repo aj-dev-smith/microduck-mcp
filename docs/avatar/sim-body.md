@@ -8,14 +8,28 @@ contract's vocabulary.
 
 `duck-avatar --body sim` serves it to agents; see [Stepping in](daemon.md).
 
-!!! warning "The walking policy on hand needs a firm push"
-    With the alpha walking policy in `microduck/policies`, the sim duck barely
-    moves for `vx` below about 0.25 m/s: it switches to walking and marks time.
-    At 0.30 m/s it walks about 0.3 m in 4 s, drifting left and yawing. That is
-    the policy, not the avatar layer (`duck drive 0.15` does the same). A
-    policy trained with `duck learn` and loaded with
-    [`duck policy`](../guides/policies.md) is the fix; until then, agents in
-    the sim should walk at 0.3 m/s.
+!!! warning "The sim duck needs a firm push to walk"
+    Asked for less than about 0.25 m/s, the sim duck switches to walking and
+    marks time. At 0.30 m/s it covers about 0.6 m in 5 s, drifting left. The
+    avatar layer isn't the cause: `duck drive 0.15` does the same.
+
+    Measured Dec 21, 2026, with distance moved in 5 s at each speed:
+
+    | Walking network | 0.10 | 0.15 | 0.20 | 0.30 m/s |
+    |---|---|---|---|---|
+    | alpha (harness default) | 0.00 | 0.01 | 0.01 | 0.59 m |
+    | Pollen's `velstand.onnx` (what the robot ships) | 0.00 | 0.00 | 0.26 | 0.54 m (4 s) |
+
+    - **Not the cause:** the sim now scales and filters actions exactly as
+      robotd does (see below), and that changed nothing at slow speeds.
+      Pollen trains walking on commands from −0.4 to 0.4 m/s, so the networks
+      have seen slow walking.
+    - **Likely cause (unconfirmed):** the sim's motors. The sim uses MuJoCo
+      position actuators with a torque clamp, while training used a model of
+      the motors' voltage and current.
+
+    Until that's fixed, agents in the sim should walk at 0.3 m/s. On the robot,
+    Pollen's own controller runs the same networks.
 
 ## Opening it
 
@@ -54,6 +68,20 @@ that the sim doesn't is tried as an emote of the same name.
 `trick:ground_pick`, `trick:<behavior>`, `walking` (any non-zero velocity
 intent) or `standing`. `controller` is always `avatar`. `extra` carries the sim-only fields an agent may want —
 `sim_time_s`, `active_policy`, `machine`, `ball_seen`, `goal` — when present.
+
+## Control tuning
+
+The sim turns each action into joint targets the way robotd does
+(upstream `robotd/src/control.rs`):
+
+- the walking network runs at action scale 0.9, and the other networks at
+  1.0;
+- every target goes through a first-order low-pass against the previous
+  tick's target, 0.5 on the four head joints and 0.7 on the legs. These are
+  the values the networks were trained with.
+
+`duck-sim --control-tuning legacy` restores the prototype runner's
+behaviour: scale 1.0 everywhere and no filter.
 
 ## Sim-only extras
 

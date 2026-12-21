@@ -495,15 +495,20 @@ options:
 ## `duck-sim` { #program-duck-sim }
 
 ```text
-usage: duck-sim [-h] [--rl-repo RL_REPO] [--policies POLICIES] [--socket SOCKET]
-                [--scene NAME] [--frames-dir FRAMES_DIR] [--viewer] [--fast]
-                [--web PORT] [--no-voice] [--voice-bank DIR] [--emotes DIR]
+usage: duck-sim [-h] [--rl-repo RL_REPO] [--control-tuning {robot,legacy}]
+                [--policies POLICIES] [--socket SOCKET] [--scene NAME]
+                [--frames-dir FRAMES_DIR] [--viewer] [--fast] [--web PORT]
+                [--no-voice] [--voice-bank DIR] [--emotes DIR]
 
 Socket-controlled Microduck simulator
 
 options:
   -h, --help            show this help message and exit
   --rl-repo RL_REPO     Path to a microduck_rl clone (scenes + PolicyInference)
+  --control-tuning {robot,legacy}
+                        robot: action scale and target low-pass as robotd applies them
+                        (default); legacy: the prototype runner's, scale 1.0, no
+                        filter
   --policies POLICIES   Directory of ONNX policies (microduck repo's policies/)
   --socket SOCKET
   --scene NAME          scene to load: ball, pitch, plain, desktop, or a path to an

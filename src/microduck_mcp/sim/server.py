@@ -351,9 +351,59 @@ def quat_to_rpy(q):
     return roll, pitch, yaw
 
 
+class RobotTuning:
+    """How robotd turns a policy's action into joint targets, in the sim too.
+
+    The harness used microduck_rl's prototype runner as is: action scale 1.0
+    for every network and no filtering. The robot does neither
+    (upstream:robotd/src/control.rs, `Tuning::default` and the target
+    filter after `apply_action`):
+
+    * the walking network runs at action scale 0.9 (standing, sit/stand and
+      the ground pick at 1.0, as before);
+    * every target goes through a first-order low-pass against the previous
+      tick's target, 0.5 on the four head joints and 0.7 on the legs, "the
+      values the alpha policies are TRAINED with" (upstream:deploy/robotd.toml).
+
+    `--control-tuning legacy` restores the prototype runner's behaviour.
+    """
+
+    HEAD = slice(5, 9)          # upstream HEAD_JOINTS = 5..9 (the mouth is not a policy joint here)
+    WALK_SCALE = 0.9
+    HEAD_ALPHA = 0.5
+    LEGS_ALPHA = 0.7
+
+    def __init__(self, policy, ctrl):
+        self.policy = policy
+        self.ctrl = ctrl
+        self.previous = None
+
+    def scale(self) -> float:
+        return self.WALK_SCALE if self.policy.current_policy == "walking" else 1.0
+
+    def targets(self, action) -> np.ndarray:
+        t = self.policy.default_pose + np.asarray(action, dtype=np.float64) * self.scale()
+        if self.previous is not None:
+            prev = self.previous
+            out = self.LEGS_ALPHA * t + (1.0 - self.LEGS_ALPHA) * prev
+            out[self.HEAD] = (self.HEAD_ALPHA * t[self.HEAD]
+                              + (1.0 - self.HEAD_ALPHA) * prev[self.HEAD])
+            t = out
+        self.previous = t.copy()
+        return t
+
+    def apply(self, action) -> None:
+        self.ctrl[:] = self.targets(action)
+
+    def reset(self) -> None:
+        self.previous = None
+
+
 class DuckSim:
-    def __init__(self, rl_repo: str, policies_dir: str, scene: str, frames_dir: str):
+    def __init__(self, rl_repo: str, policies_dir: str, scene: str, frames_dir: str,
+                 control_tuning: str = "robot"):
         self.rl_repo = os.path.abspath(rl_repo)
+        self.control_tuning = control_tuning
         self.frames_dir = frames_dir
         os.makedirs(self.frames_dir, exist_ok=True)
 
@@ -421,6 +471,8 @@ class DuckSim:
         self.policy.vel_max_ang = 1.5
         # Zero command selects the standing policy before the first tick.
         self.policy.set_vel_cmd(0.0, 0.0, 0.0)
+        self.tuning = (RobotTuning(self.policy, self.data.ctrl)
+                       if control_tuning == "robot" else None)
 
         # Initial stance (matches infer_policy main()).
         fj = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, "trunk_base_freejoint")
@@ -1485,6 +1537,14 @@ class DuckSim:
                 "active_policy": p.current_policy,
                 "note": "live next control tick; swap back by passing `previous`"}
 
+    def apply_action(self, action) -> None:
+        """One policy tick's action to joint targets: robotd's tuning, or the
+        prototype runner's with --control-tuning legacy."""
+        if self.tuning is not None:
+            self.tuning.apply(action)
+        else:
+            self.policy.apply_action(action)
+
     def _handle_reset(self) -> dict:
         p = self.policy
         # Let go FIRST. `eq_active` is sim state and the rewind below does not
@@ -1511,6 +1571,8 @@ class DuckSim:
         p.ground_pick_mode = False
         p.behavior_mode = None
         p.set_vel_cmd(0.0, 0.0, 0.0)  # selects the standing policy
+        if self.tuning is not None:
+            self.tuning.reset()      # a new episode has no previous target to blend with
         self.data.ctrl[:] = p.default_pose
         self.mouth_opening = 0.0
         # A gesture is about the episode it was made in; the head it would
@@ -3005,8 +3067,7 @@ def run_loop(sim: DuckSim, viewer=None, realtime: bool = True, stop: threading.E
         prev = t0
         sim.policy.update_ground_pick_phase(dt)
         sim.policy.update_behavior(dt)
-        action = sim.policy.infer()
-        sim.policy.apply_action(action)
+        sim.apply_action(sim.policy.infer())
         sim.mouth_tick()
         # The human's hand, moved before the steps for the same reason the
         # beak is: a mocap body written after them is a frame behind, and one
@@ -3039,6 +3100,9 @@ def main():
     parser = argparse.ArgumentParser(description="Socket-controlled Microduck simulator")
     parser.add_argument("--rl-repo", default=os.environ.get("MICRODUCK_RL_REPO", "../microduck_rl"),
                         help="Path to a microduck_rl clone (scenes + PolicyInference)")
+    parser.add_argument("--control-tuning", choices=("robot", "legacy"), default="robot",
+                        help="robot: action scale and target low-pass as robotd applies "
+                        "them (default); legacy: the prototype runner's, scale 1.0, no filter")
     parser.add_argument("--policies", default=os.environ.get("MICRODUCK_POLICIES", "../microduck/policies"),
                         help="Directory of ONNX policies (microduck repo's policies/)")
     parser.add_argument("--socket", default=os.environ.get("DUCK_SIM_SOCKET",
@@ -3071,7 +3135,8 @@ def main():
                              "up live, like machine source")
     args = parser.parse_args()
 
-    sim = DuckSim(args.rl_repo, args.policies, args.scene, args.frames_dir)
+    sim = DuckSim(args.rl_repo, args.policies, args.scene, args.frames_dir,
+                  control_tuning=args.control_tuning)
     sim.voice_bank = args.voice_bank
     sim.emotes = EmoteLibrary(args.emotes)
     if not os.path.isdir(sim.emotes.dir):
