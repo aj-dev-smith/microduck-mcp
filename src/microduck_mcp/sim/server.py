@@ -38,13 +38,22 @@ import numpy as np
 from ..behavior.emote import HEAD_CHANNELS, EmoteError, EmoteLibrary
 from ..behavior.machine import Machine, MachineError
 from .model import (
+    FALLBACK_SCENES,
     LOCAL_SCENES,
     MOUTH_BODY,
+    MOUTH_CLOSED_RAD,
+    MOUTH_OPEN_RAD,
     SCENES,
+    InferPolicyApi,
+    bam_importable,
+    choose_policy_family,
+    infer_policy_api,
     load_infer_policy_module,
     load_model_with_mouth,
     local_scene_xml,
     mouth_pose,
+    mouth_target,
+    policy_family,
 )
 from .perception import (
     BALL_RADIUS_M,
@@ -73,6 +82,32 @@ from .referee import (
 # current-limit -> torque clamp when the `bam` package is not installed.
 KT_XL330 = 0.3660
 DEFAULT_CURRENT_LIMIT = 1.75  # A, XL330 firmware default
+
+# BAM's battery, when the sim drives the joints through it (`--actuator
+# bam`): infer_policy main()'s defaults, a nominal 2S LiPo with a moderate
+# load-dependent sag. Training samples both per env (6.5-8.2 V, 0-0.2 V/Nm);
+# a fixed mid-range battery is what the runner rehearses, and so do we.
+BAM_VIN = 7.4
+BAM_VIN_DROP_GAIN = 0.1
+ACTUATORS = ("auto", "bam", "position")
+GEARS = ("auto", "metal", "plastic")
+
+
+def resolve_gears(requested: str, family) -> str:
+    """Which XL330 gearing BAM models on the knees, hip and neck pitches.
+
+    Training put metal-gear XL330-M288-T there on 2026-12-01 (microduck_rl
+    0dfa96b); everything before — the alpha set the robot ships — trained on
+    all-plastic BAM. Nothing in an ONNX file says which, so `auto` goes by
+    the family: a 65-wide (mouth-v1) network postdates the switch and gets
+    metal, a 61-wide one is taken to be from before it and gets plastic.
+    Measured: the alpha walker turns left at wz 1.5 on plastic (+100 deg in
+    2.5 s) and barely at all on metal (+10 deg). Say `metal` for a 61-wide
+    network trained in December.
+    """
+    if requested in ("metal", "plastic"):
+        return requested
+    return "metal" if family == "mouth-v1" else "plastic"
 
 CONTROL_HZ = 50
 DECIMATION = 4
@@ -351,6 +386,40 @@ def quat_to_rpy(q):
     return roll, pitch, yaw
 
 
+def resolve_actuator(requested: str, api: InferPolicyApi,
+                     have_bam: bool) -> str:
+    """Which actuator model drives the joints: "bam" or "position".
+
+    `bam` is the voltage-controlled XL330 every current policy trains
+    against, and needs both a microduck_rl whose runner has the BAM path and
+    the `bam` package (`--extra sim-bam`, Python 3.12). `position` is the
+    MJCF's own position servos — the only thing the sim-era runner knows.
+    `auto` takes BAM whenever both halves are there, and otherwise says out
+    loud that the joints are not the ones the policies were trained on.
+    """
+    if requested not in ACTUATORS:
+        raise ValueError(f"unknown actuator {requested!r} ({', '.join(ACTUATORS)})")
+    if requested == "position":
+        return "position"
+    if requested == "bam":
+        if not api.bam:
+            raise ValueError(
+                "--actuator bam: this microduck_rl's scripts/infer_policy.py has "
+                "no BAM path (a sim-era clone) — point --rl-repo at a current "
+                "one, or run --actuator position")
+        if not have_bam:
+            raise ValueError(
+                "--actuator bam: the `bam` package is not installed — "
+                "`uv sync --python 3.12 --extra sim-bam` (BAM needs Python 3.12)")
+        return "bam"
+    if api.bam and not have_bam:
+        print("WARNING: this microduck_rl trains and rehearses every policy on "
+              "BAM's XL330 model, which is not installed here — falling back to "
+              "the MJCF position servos, NOT the actuator the policies were "
+              "trained on. `uv sync --python 3.12 --extra sim-bam` fixes it.")
+    return "bam" if (api.bam and have_bam) else "position"
+
+
 class RobotTuning:
     """How robotd turns a policy's action into joint targets, in the sim too.
 
@@ -366,20 +435,44 @@ class RobotTuning:
       values the alpha policies are TRAINED with" (upstream:deploy/robotd.toml).
 
     `--control-tuning legacy` restores the prototype runner's behaviour.
+
+    A current microduck_rl runner applies none of this itself — its action
+    scale defaults to 1.0, it has no target filter, and its `--delay` action
+    buffer is off unless asked for — so nothing here is applied twice. What
+    it does add, the BAM command delay (3-6 physics steps), is the servo's
+    own lag, which on the robot sits *after* robotd's filter too; the sim
+    keeps both, in that order. Two things follow robotd for a 65-wide
+    (mouth-v1) network: the mouth, joint 9, is never low-passed, and under a
+    robot-owned mouth the runner rewrites action 9 as `(command - home) /
+    action_scale` — so `prepare()` hands the runner the scale this tick
+    really runs at, and the beak lands exactly on its command, as
+    upstream:robotd `feedback()` puts it.
     """
 
-    HEAD = slice(5, 9)          # upstream HEAD_JOINTS = 5..9 (the mouth is not a policy joint here)
+    HEAD = slice(5, 9)          # upstream HEAD_JOINTS = 5..9 (the mouth, when a policy joint, is 9)
     WALK_SCALE = 0.9
     HEAD_ALPHA = 0.5
     LEGS_ALPHA = 0.7
 
-    def __init__(self, policy, ctrl):
+    def __init__(self, policy, ctrl=None):
         self.policy = policy
         self.ctrl = ctrl
         self.previous = None
 
     def scale(self) -> float:
         return self.WALK_SCALE if self.policy.current_policy == "walking" else 1.0
+
+    def mouth_index(self):
+        """The mouth's place among the policy's joints, or None when the
+        policy does not drive it (legacy family, sim-era runner)."""
+        if getattr(self.policy, "mouth_in_policy", False):
+            return getattr(self.policy, "mouth_slot", None)
+        return None
+
+    def prepare(self) -> None:
+        """Before inference: the runner's own action scale, for its
+        robot-owned mouth rewrite, set to the one apply() will use."""
+        self.policy.action_scale = self.scale()
 
     def targets(self, action) -> np.ndarray:
         t = self.policy.default_pose + np.asarray(action, dtype=np.float64) * self.scale()
@@ -388,26 +481,58 @@ class RobotTuning:
             out = self.LEGS_ALPHA * t + (1.0 - self.LEGS_ALPHA) * prev
             out[self.HEAD] = (self.HEAD_ALPHA * t[self.HEAD]
                               + (1.0 - self.HEAD_ALPHA) * prev[self.HEAD])
+            m = self.mouth_index()
+            if m is not None:
+                out[m] = t[m]   # upstream skips MOUTH_INDEX in the legs filter
             t = out
         self.previous = t.copy()
         return t
 
     def apply(self, action) -> None:
-        self.ctrl[:] = self.targets(action)
+        """Targets to the actuators. A current runner owns that write
+        (`set_position_targets`: BAM's delayed command or the position
+        servos' ctrl, plus the mouth target under a mouthless policy); the
+        sim-era one had none, and its targets are the ctrl vector itself."""
+        t = self.targets(action)
+        write = getattr(self.policy, "set_position_targets", None)
+        if write is not None:
+            write(t)
+        else:
+            self.ctrl[:] = t
 
     def reset(self) -> None:
         self.previous = None
 
 
 class DuckSim:
+    # Defaults for what __init__ may leave unset, so a bare shell
+    # (object.__new__, as the tests build one) still runs every handler.
+    api = InferPolicyApi()
+    actuator = "position"
+    gears = None             # "metal" / "plastic" under BAM
+    bam_ctrl = None          # bam.mujoco.MujocoController under --actuator bam
+    tuning = None
+    mouth_joint = False      # the model's beak is a real, servoed joint
+    policy_family = None     # "legacy" (61-wide) or "mouth-v1" (65-wide)
+    _mouth_mocap_id = -1
+
     def __init__(self, rl_repo: str, policies_dir: str, scene: str, frames_dir: str,
-                 control_tuning: str = "robot"):
+                 control_tuning: str = "robot", actuator: str = "auto",
+                 command_delay: bool = True, gears: str = "auto"):
         self.rl_repo = os.path.abspath(rl_repo)
         self.control_tuning = control_tuning
+        if gears not in GEARS:
+            raise ValueError(f"unknown gears {gears!r} ({', '.join(GEARS)})")
         self.frames_dir = frames_dir
         os.makedirs(self.frames_dir, exist_ok=True)
 
         ip = load_infer_policy_module(self.rl_repo)
+        self.api = infer_policy_api(ip)
+        self.actuator = resolve_actuator(actuator, self.api,
+                                         self.api.bam and bam_importable())
+        print(f"microduck_rl runner: {self.api.name} "
+              f"(bam={self.api.bam}, command_delay={self.api.command_delay}, "
+              f"mouth={self.api.mouth}) — actuators: {self.actuator}")
 
         # Three kinds of scene, one normalized key. `scene_key` is what the
         # rest of __init__ branches on, so a scene that arrives as a path or
@@ -424,19 +549,14 @@ class DuckSim:
         elif scene in SCENES:
             self.scene_key = scene
             xml_path = os.path.join(self.rl_repo, SCENES[scene])
+            if not os.path.isfile(xml_path) and scene in FALLBACK_SCENES:
+                # A current clone has the parts but no longer the scene.
+                xml_text, xml_path = local_scene_xml(scene, self.rl_repo)
         else:
             raise ValueError(
                 f"unknown scene {scene!r} — choose from "
                 f"{', '.join(sorted(SCENES) + sorted(LOCAL_SCENES))}, or pass "
                 "a path to an .xml")
-        print(f"Loading MuJoCo model: {xml_path}")
-        self.model, mouth_ok = load_model_with_mouth(xml_path, xml_text)
-        self.model.opt.timestep = TIMESTEP
-        self.data = mujoco.MjData(self.model)
-        self._apply_current_limit(DEFAULT_CURRENT_LIMIT)
-        self._fix_ball_contact()
-        self._head_cam_id = self._setup_head_camera()
-
         paths = {}
         for role, fname in POLICY_FILES.items():
             p = os.path.join(policies_dir, fname)
@@ -444,6 +564,29 @@ class DuckSim:
                 paths[role] = p
             else:
                 print(f"note: no {role} policy at {p} — skipping")
+        # Before the model: under BAM the family picks the gearing.
+        self.policy_family = self._policy_family_of(paths)
+        self.gears = (resolve_gears(gears, self.policy_family)
+                      if self.actuator == "bam" else None)
+
+        print(f"Loading MuJoCo model: {xml_path}")
+        if self.actuator == "bam":
+            # infer_policy's own loader: position actuators become torque
+            # motors BAM writes every physics step, joint damping/friction
+            # handed to BAM, stiff friction constraint, metal-gear servos
+            # where training has them. The firmware current limit is BAM's
+            # business too, so the position-servo clamp below does not apply.
+            self.model, self.data, self.bam_ctrl = self._load_bam(
+                ip, xml_path, xml_text)
+            mouth_ok = False
+        else:
+            self.model, mouth_ok = load_model_with_mouth(xml_path, xml_text)
+            self.model.opt.timestep = TIMESTEP
+            self.data = mujoco.MjData(self.model)
+            self._apply_current_limit(DEFAULT_CURRENT_LIMIT)
+        self._fix_ball_contact()
+        self._head_cam_id = self._setup_head_camera()
+
         has_ball = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT,
                                      PET_BALL_JOINT) >= 0
         if not kick_policies_apply(self.scene_key, has_ball):
@@ -453,6 +596,11 @@ class DuckSim:
         # swaps, so `policy list` never has to guess from symlinks on disk.
         self.policy_paths = {r: os.path.realpath(p) for r, p in paths.items()}
 
+        policy_kwargs = {}
+        if self.api.bam:
+            # None under --actuator position: the runner then writes the
+            # MJCF position servos, as its own --no-bam does.
+            policy_kwargs["bam_ctrl"] = self.bam_ctrl
         self.policy = ip.PolicyInference(
             self.model, self.data,
             walking_onnx_path=paths.get("walking"),
@@ -464,7 +612,22 @@ class DuckSim:
             roulade_onnx_path=paths.get("roulade"),
             new_cmd_obs=True,
             use_projected_gravity=True,
+            **policy_kwargs,
         )
+        if self.bam_ctrl is not None and command_delay and self.api.command_delay:
+            # Training's actuator delay: each physics step the servo acts on a
+            # target 3-6 steps old. Upstream: "run without it, velstand
+            # stands still instead of walking".
+            self.policy.bam_delay = ip.BamCommandDelay(
+                ip.BAM_DELAY_MIN_LAG, ip.BAM_DELAY_MAX_LAG)
+            print(f"BAM command delay: {ip.BAM_DELAY_MIN_LAG}-"
+                  f"{ip.BAM_DELAY_MAX_LAG} physics steps, as in training")
+        acts = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, i)
+                for i in range(self.model.nu)]
+        self.mouth_joint = "mouth" in acts and callable(
+            getattr(self.policy, "set_mouth", None))
+        self._mouth_range = (getattr(ip, "MOUTH_CLOSED", MOUTH_CLOSED_RAD),
+                             getattr(ip, "MOUTH_OPEN", MOUTH_OPEN_RAD))
         # Velocity command limits matching training ranges (walking robot).
         self.policy.vel_max_x, self.policy.vel_min_x = 0.3, -0.3
         self.policy.vel_max_y, self.policy.vel_min_y = 0.2, -0.2
@@ -473,6 +636,7 @@ class DuckSim:
         self.policy.set_vel_cmd(0.0, 0.0, 0.0)
         self.tuning = (RobotTuning(self.policy, self.data.ctrl)
                        if control_tuning == "robot" else None)
+        self.mouth_opening = 0.0
 
         # Initial stance (matches infer_policy main()).
         fj = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, "trunk_base_freejoint")
@@ -482,12 +646,16 @@ class DuckSim:
         self.data.qpos[self.qpos_adr + 3:self.qpos_adr + 7] = [1, 0, 0, 0]
         for i, qi in enumerate(self.policy.joint_qpos_indices):
             self.data.qpos[qi] = self.policy.default_pose[i]
+        if self.mouth_joint:
+            mj = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, "mouth")
+            if mj >= 0:  # closed, where the daemon idles it
+                self.data.qpos[self.model.jnt_qposadr[mj]] = self._mouth_angle()
         if self.scene_key == "pitch" and self.policy.ball_qpos_adr is not None:
             # Kickoff from a metre out, not the scene's point-blank penalty
             # spot — snapshot before _qpos0 so reset restarts the match here.
             ba = self.policy.ball_qpos_adr
             self.data.qpos[ba:ba + 2] = PITCH_BALL_SPAWN
-        self.data.ctrl[:] = self.policy.default_pose
+        self._hold_default_pose()
         mujoco.mj_forward(self.model, self.data)
         self._qpos0 = self.data.qpos.copy()
 
@@ -519,9 +687,12 @@ class DuckSim:
             print(f"Goal in scene (geom {goal_geom!r}) — scoring on: line "
                   f"x>{GOAL_LINE_X + BALL_RADIUS_M:.3f}, |y|<{GOAL_HALF_WIDTH_Y}, "
                   f"z<{GOAL_HEIGHT_Z}")
-        # The mouth: a commanded opening in [0, 1] (robot.mouth semantics),
-        # applied to the mocap plate every tick. Purely cosmetic — the plate
-        # has no dynamics and the policy never sees it.
+        # The mouth: a commanded opening in [0, 1] (robot.mouth semantics).
+        # On a sim-era model it poses a mocap plate every tick — cosmetic, no
+        # dynamics, the policy never sees it. On a current model the beak is
+        # a servoed joint and the opening is its target, as on the robot: the
+        # mouth command slot of a 65-wide policy, or the target the mouth
+        # holds under a 61-wide one (see _feed_mouth).
         self.mouth_opening = 0.0
         # Wall clock of the last `mouth` intent off the socket — how the sim
         # knows the beak is somebody else's right now (see _say_owns_mouth).
@@ -624,6 +795,114 @@ class DuckSim:
         self._wakes = deque(maxlen=16)  # parked packs, oldest first
         self._wake_id = 0
 
+    def _load_bam(self, ip, xml_path: str, xml_text: str | None):
+        """The scene through infer_policy's load_mujoco_with_bam.
+
+        That loader reads a FILE, so a bound template (desktop, the ball
+        fallback) is written to a scratch file first: its includes and
+        meshdir are absolute, so where it lands does not matter.
+        """
+        bam_model = ip.load_bam_model(ip.BAM_KP_FW, BAM_VIN, None)
+        kwargs = {}
+        if self.api.per_joint_motors:
+            # Metal-gear XL330-M288-T on the knees, hip and neck pitches, or
+            # plastic everywhere (see resolve_gears).
+            kwargs["per_joint_motors"] = (
+                () if self.gears == "plastic" else ip.BAM_PER_JOINT_MOTORS)
+        tmpdir = None
+        path = xml_path
+        if xml_text is not None:
+            tmpdir = tempfile.mkdtemp(prefix="duck-scene-")
+            path = os.path.join(tmpdir, os.path.basename(xml_path))
+            with open(path, "w") as f:
+                f.write(xml_text)
+        try:
+            model, data, bam_ctrl, _names = ip.load_mujoco_with_bam(
+                path, bam_model, TIMESTEP, BAM_VIN_DROP_GAIN, ip.BAM_VIN_MIN,
+                **kwargs)
+        finally:
+            if tmpdir is not None:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+        return model, data, bam_ctrl
+
+    @staticmethod
+    def _session_shape(sess) -> tuple:
+        obs = int(sess.get_inputs()[0].shape[-1])
+        outs = getattr(sess, "get_outputs", None)
+        act = int(outs()[0].shape[-1]) if outs else None
+        return obs, act
+
+    def _policy_family_of(self, paths: dict):
+        """The one family every policy in `paths` belongs to (by ONNX shape),
+        refusing a mix and a family this runner cannot build."""
+        import onnxruntime as ort
+        shapes = {os.path.basename(p): self._session_shape(ort.InferenceSession(p))
+                  for p in paths.values()}
+        family = choose_policy_family(shapes)
+        if family == "mouth-v1" and not self.api.mouth:
+            raise ValueError(
+                "65-wide (mouth-v1) policies need a microduck_rl whose "
+                "infer_policy.py drives the mouth (102a93d, 2026-12 or later); "
+                f"{self.rl_repo} is {self.api.name}")
+        if family:
+            print(f"Policy family: {family} "
+                  f"({', '.join(sorted(shapes))})")
+        return family
+
+    def _mouth_angle(self) -> float:
+        closed, open_ = getattr(self, "_mouth_range",
+                                (MOUTH_CLOSED_RAD, MOUTH_OPEN_RAD))
+        return mouth_target(self.mouth_opening, closed, open_)
+
+    def _feed_mouth(self) -> None:
+        """The opening, as the servoed beak's target: under a 65-wide policy
+        the mouth command slot (obs[64]), under a 61-wide one the target the
+        mouth actuator holds — infer_policy's set_mouth does both, the way
+        the daemon does (upstream obs.rs / robotd: robot-owned mouth)."""
+        if self.mouth_joint:
+            self.policy.set_mouth(self._mouth_angle())
+
+    def _write_targets(self, targets) -> None:
+        write = getattr(self.policy, "set_position_targets", None)
+        if write is not None:
+            write(targets)
+        else:
+            self.data.ctrl[:] = targets
+
+    def _hold_default_pose(self) -> None:
+        """Actuators to the default pose, with no history: at boot and reset.
+        Under BAM that also clears the controller's voltage-sag state and
+        refills the command-delay queue with the pose, as infer_policy's
+        main() does, so a new episode does not replay the old one's tail."""
+        p = self.policy
+        self._feed_mouth()
+        if self.bam_ctrl is not None:
+            self.bam_ctrl.reset(self.data.qpos)
+            if getattr(p, "bam_delay", None) is not None:
+                p.bam_delay.reset(p.full_targets(p.default_pose))
+        self._write_targets(p.default_pose)
+
+    def policy_step(self) -> None:
+        """One policy tick: the beak's command in, inference, targets out."""
+        self._feed_mouth()
+        if self.tuning is not None:
+            self.tuning.prepare()
+        self.apply_action(self.policy.infer())
+
+    def physics_step(self) -> None:
+        """One control period of physics (DECIMATION MuJoCo steps). Under
+        BAM each step first ages the command through training's delay, then
+        lets the controller run the firmware P-loop and the motor equation
+        into ctrl, exactly as infer_policy's loop does."""
+        bam = self.bam_ctrl
+        delay = getattr(self.policy, "bam_delay", None) if bam is not None else None
+        for _ in range(DECIMATION):
+            if bam is not None:
+                if delay is not None:
+                    delay.apply(bam)
+                bam.update()
+            mujoco.mj_step(self.model, self.data)
+
     def _fix_ball_contact(self):
         """Give the ball real rolling resistance (see BALL_ROLL_FRICTION)."""
         gid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "ball_geom")
@@ -633,11 +912,38 @@ class DuckSim:
         self.model.geom_friction[gid, 2] = BALL_ROLL_FRICTION
 
     def _setup_head_camera(self) -> int:
-        """Re-pose the model's head_camera (see HEAD_CAM_* above)."""
+        """Re-pose the model's head_camera (see HEAD_CAM_* above).
+
+        Aimed from the `head_camera` SITE when the model has one: the CAD's
+        camera frame (x forward, z up at the default pose), which is the one
+        thing both exports agree on. The production-CAD export turned the
+        head body's own axes under it, so the sim-era rule — "-z of the head
+        body is forward, +x is up" — rolls the picture 90 deg on a current
+        model; through the site, both land on the same lens.
+        """
         cid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, "head_camera")
         if cid < 0:
             print("note: model has no head_camera — view='head' unavailable")
             return -1
+        sid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "head_camera")
+        if (sid >= 0 and self.model.site_bodyid[sid] == self.model.cam_bodyid[cid]):
+            # Camera axes in the site frame (MuJoCo cameras look down -z, y
+            # up): right = -y, up = z pitched forward, back = -x pitched up.
+            p = math.radians(HEAD_CAM_PITCH_DEG)
+            rot = np.array([[0.0, math.sin(p), -math.cos(p)],
+                            [-1.0, 0.0, 0.0],
+                            [0.0, math.cos(p), math.sin(p)]])
+            q_site_cam = np.zeros(4)
+            mujoco.mju_mat2Quat(q_site_cam, rot.flatten())
+            q_site = self.model.site_quat[sid].copy()
+            q = np.zeros(4)
+            mujoco.mju_mulQuat(q, q_site, q_site_cam)
+            fwd = np.zeros(3)
+            mujoco.mju_rotVecQuat(fwd, np.array([HEAD_CAM_FORWARD_M, 0.0, 0.0]), q_site)
+            self.model.cam_quat[cid] = q
+            self.model.cam_pos[cid] = self.model.site_pos[sid] + fwd
+            self.model.cam_fovy[cid] = HEAD_CAM_FOVY_DEG
+            return int(cid)
         # Head body: -z forward, +x up. Rotate -90 deg about z to line the
         # camera frame up with that, then pitch down about its own x axis.
         a, b = math.radians(-90) / 2, math.radians(-HEAD_CAM_PITCH_DEG) / 2
@@ -1263,7 +1569,7 @@ class DuckSim:
             # Camera-derived, unlike ball_position_m below: what the head
             # camera actually saw, as the real robot's mediad would report it.
             "mouth": (round(self.mouth_opening, 3)
-                      if self._mouth_mocap_id >= 0 else None),
+                      if self._mouth_mocap_id >= 0 or self.mouth_joint else None),
             "ball_seen": {**self._ball_seen,
                           "age_s": round(self.sim_time - self._ball_seen_t, 3)},
             "machine": ({"name": self.machine.name, "armed": self.machine.armed,
@@ -1498,7 +1804,8 @@ class DuckSim:
                     "file": self.policy_paths.get(role),
                     "obs_dim": int(sess.get_inputs()[0].shape[-1]) if sess else None,
                 })
-            return {"ok": True, "active_policy": p.current_policy, "slots": slots}
+            return {"ok": True, "active_policy": p.current_policy,
+                    "family": self.policy_family, "slots": slots}
         if action != "swap":
             return {"ok": False, "error": f"unknown policy action {action!r} (list, swap)"}
 
@@ -1513,7 +1820,21 @@ class DuckSim:
             sess = ort.InferenceSession(path)
         except Exception as e:
             return {"ok": False, "error": f"ONNX load failed, incumbent untouched: {e}"}
-        obs_dim = int(sess.get_inputs()[0].shape[-1])
+        obs_dim, act_dim = self._session_shape(sess)
+        if self.policy_family is not None:
+            # The runner builds ONE observation layout for every network it
+            # holds; a network of the other family would be fed the wrong
+            # width at its first tick and take the loop down with it.
+            try:
+                family = policy_family(obs_dim, act_dim)
+            except ValueError as e:
+                return {"ok": False, "error": f"{e} — refused, incumbent untouched"}
+            if family != self.policy_family:
+                return {"ok": False, "error":
+                        f"policy family mismatch: this sim runs {self.policy_family} "
+                        f"networks, {os.path.basename(path)} is {family} — "
+                        "refused, incumbent untouched (restart with a "
+                        "policies directory of that family)"}
         incumbent = self._policy_session(role)
         if incumbent is not None:
             want = int(incumbent.get_inputs()[0].shape[-1])
@@ -1573,8 +1894,8 @@ class DuckSim:
         p.set_vel_cmd(0.0, 0.0, 0.0)  # selects the standing policy
         if self.tuning is not None:
             self.tuning.reset()      # a new episode has no previous target to blend with
-        self.data.ctrl[:] = p.default_pose
         self.mouth_opening = 0.0
+        self._hold_default_pose()
         # A gesture is about the episode it was made in; the head it would
         # restore belongs to a world that no longer exists.
         self._emote = None
@@ -3067,15 +3388,14 @@ def run_loop(sim: DuckSim, viewer=None, realtime: bool = True, stop: threading.E
         prev = t0
         sim.policy.update_ground_pick_phase(dt)
         sim.policy.update_behavior(dt)
-        sim.apply_action(sim.policy.infer())
+        sim.policy_step()
         sim.mouth_tick()
         # The human's hand, moved before the steps for the same reason the
         # beak is: a mocap body written after them is a frame behind, and one
         # frame behind at 1.5 m/s is three centimetres of lag in a constraint
         # that is meant to feel like fingers.
         sim.pet_carry_tick()
-        for _ in range(DECIMATION):
-            mujoco.mj_step(sim.model, sim.data)
+        sim.physics_step()
         sim.sim_time += control_dt
         sim.sense()
         sim.referee_tick()
@@ -3103,6 +3423,19 @@ def main():
     parser.add_argument("--control-tuning", choices=("robot", "legacy"), default="robot",
                         help="robot: action scale and target low-pass as robotd applies "
                         "them (default); legacy: the prototype runner's, scale 1.0, no filter")
+    parser.add_argument("--actuator", choices=ACTUATORS, default="auto",
+                        help="bam: BAM's voltage-controlled XL330, the actuator a current "
+                        "microduck_rl trains on (needs the sim-bam extra, Python 3.12); "
+                        "position: the MJCF position servos (the sim-era runner's only "
+                        "kind); auto (default): bam when both are there")
+    parser.add_argument("--gears", choices=GEARS, default="auto",
+                        help="Under BAM, the XL330 gearing on the knees, hip and neck "
+                        "pitches: metal (training since 2026-12-01), plastic (before: the "
+                        "alpha set), or auto (default): metal for 65-wide policies, "
+                        "plastic for 61-wide")
+    parser.add_argument("--no-command-delay", action="store_true",
+                        help="Under BAM, skip training's 3-6 physics-step command delay "
+                        "(infer_policy's --no-bam-delay)")
     parser.add_argument("--policies", default=os.environ.get("MICRODUCK_POLICIES", "../microduck/policies"),
                         help="Directory of ONNX policies (microduck repo's policies/)")
     parser.add_argument("--socket", default=os.environ.get("DUCK_SIM_SOCKET",
@@ -3136,7 +3469,9 @@ def main():
     args = parser.parse_args()
 
     sim = DuckSim(args.rl_repo, args.policies, args.scene, args.frames_dir,
-                  control_tuning=args.control_tuning)
+                  control_tuning=args.control_tuning, actuator=args.actuator,
+                  command_delay=not args.no_command_delay,
+                  gears=args.gears)
     sim.voice_bank = args.voice_bank
     sim.emotes = EmoteLibrary(args.emotes)
     if not os.path.isdir(sim.emotes.dir):

@@ -247,12 +247,16 @@ class PolicySlot(BaseModel):
     file: str | None = Field(description="Resolved path of the ONNX running "
                              "this role right now (symlinks followed)")
     obs_dim: int | None = Field(description="Observation width the session "
-                                "expects — the family contract is 61")
+                                "expects: 61 (legacy) or 65 (mouth-v1), one "
+                                "family per sim")
 
 
 class PolicyResult(BaseModel):
     active_policy: str = Field(description="Which role is driving the body "
                                "at this instant")
+    family: str | None = Field(default=None, description="action='list': "
+                               "the policy family this sim runs — legacy "
+                               "(61 -> 14) or mouth-v1 (65 -> 15)")
     slots: list[PolicySlot] | None = Field(default=None,
                                            description="action='list': every role")
     role: str | None = None
@@ -275,7 +279,9 @@ def duck_policy(action: Literal["list", "swap"] = "list",
     kick_left, kick_right, roulade), which ONNX file each is running, and
     which one is driving right now. action='swap' rebinds one role to a new
     file. The swap is validated before it lands: the new session is built off
-    to the side, its obs width checked against the incumbent's, and any
+    to the side, its obs width checked against the incumbent's and its
+    family against the sim's (one family per sim: the stock set is legacy
+    61 -> 14; a sim booted on 65 -> 15 exports runs mouth-v1), and any
     problem is refused with the old brain still flying — a bad export can
     never brick the body. The reply's `previous` field is the rollback: one
     more swap with that path undoes the experiment.
@@ -1006,8 +1012,9 @@ def duck_learn_start(task_id: str, iterations: int = 1000,
     final checkpoint or the best by mean reward.
 
     deploy="sim" swaps the ONNX into the running sim ONLY when its obs
-    layout matches the sim's (the stock sim runs legacy 61-D policies; new
-    tasks export 65 -> 15) and `role` (default: the family's, e.g. walking
+    layout matches the sim's (one family per sim: the stock set is legacy
+    61-D; new tasks export 65 -> 15, which a sim booted on 65-wide policies
+    and a current microduck_rl runs) and `role` (default: the family's, e.g. walking
     for VelStand) is loaded — otherwise the report says why.
     deploy="robot" prepares the publish and `robotctl` commands; nothing
     ever runs on a robot. kind/duration_s go into the manifest (an episodic

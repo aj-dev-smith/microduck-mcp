@@ -42,6 +42,17 @@ remote-video = [
     "av>=12",
     "websockets>=13",
 ]
+# `uv sync --python 3.12 --extra sim-bam` -- the actuator Pollen trains every
+# current policy against: BAM's M6 model of the voltage-controlled XL330
+# (metal gears on the knees, hip and neck pitch), which a current
+# microduck_rl's scripts/infer_policy.py drives on CPU. Distribution name
+# `better-actuator-models`, import `bam`; the git source below mirrors
+# microduck_rl's own pin. BAM declares requires-python >=3.12,<3.13, so the
+# marker keeps the project installable everywhere else: on any other Python
+# this extra installs nothing and the sim says so at boot (`--actuator`).
+sim-bam = [
+    "better-actuator-models[mujoco] ; python_full_version >= '3.12' and python_full_version < '3.13'",
+]
 
 # `uv run --group dev pytest` — the suite's own deps, so a fresh clone can
 # run the documented test command without an ephemeral `--with` overlay.
@@ -74,6 +85,12 @@ duck-mcp = "microduck_mcp.mcp_server:main"
 duck-pet = "microduck_mcp.pet.app:main"
 duck-avatar = "microduck_mcp.avatar.daemon:main"
 duck-mind = "microduck_mcp.mind.cli:main"
+
+# BAM is not on PyPI. Same repository and branch microduck_rl pins
+# (xl330m288t-mg-rl: the mjlab-facing API plus the metal-gear XL330-M288-T
+# model); uv.lock fixes the commit.
+[tool.uv.sources]
+better-actuator-models = { git = "https://github.com/Rhoban/bam.git", branch = "xl330m288t-mg-rl" }
 
 [build-system]
 requires = ["hatchling"]

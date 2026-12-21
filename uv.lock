@@ -151,6 +151,20 @@ wheels = [
 ]
 
 [[package]]
+name = "better-actuator-models"
+version = "1.0.1"
+source = { git = "https://github.com/Rhoban/bam.git?branch=xl330m288t-mg-rl#7aa9bb8c2d6d926fb60972e3de121893a3d7d6ec" }
+dependencies = [
+    { name = "colorama" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" } },
+]
+
+[package.optional-dependencies]
+mujoco = [
+    { name = "mujoco" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.7.22"
 source = { registry = "https://pypi.org/simple" }
@@ -1001,6 +1015,9 @@ remote-video = [
     { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "websockets" },
 ]
+sim-bam = [
+    { name = "better-actuator-models", extra = ["mujoco"], marker = "python_full_version == '3.12.*'" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -1019,6 +1036,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "av", marker = "extra == 'remote-video'", specifier = ">=12" },
+    { name = "better-actuator-models", extras = ["mujoco"], marker = "python_full_version == '3.12.*' and extra == 'sim-bam'", git = "https://github.com/Rhoban/bam.git?branch=xl330m288t-mg-rl" },
     { name = "google-genai", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mcp", specifier = ">=2,<3" },
@@ -1030,7 +1048,7 @@ requires-dist = [
     { name = "pyobjc-framework-quartz", marker = "sys_platform == 'darwin'", specifier = ">=10" },
     { name = "websockets", marker = "extra == 'remote-video'", specifier = ">=13" },
 ]
-provides-extras = ["remote-video"]
+provides-extras = ["remote-video", "sim-bam"]
 
 [package.metadata.requires-dev]
 dev = [
