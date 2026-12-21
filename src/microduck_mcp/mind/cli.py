@@ -49,7 +49,9 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     s = sub.add_parser("start", help="run the mind in the foreground")
     _start_args(s)
     sub.add_parser("status", help="what the mind is doing")
-    sub.add_parser("stop", help="ask a running mind to detach and exit")
+    st = sub.add_parser("stop", help="ask a running mind to detach, and wait for it to exit")
+    st.add_argument("--timeout", type=float, default=15.0,
+                    help="seconds to wait for the process to exit (0: don't wait)")
     sub.add_parser("tail", help="follow the mind's journal")
 
 
@@ -97,6 +99,30 @@ def start(args) -> int:
             pass
 
 
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:    # a zombie child of ours has exited; reap it
+        done, _ = os.waitpid(pid, os.WNOHANG)
+        return done == 0
+    except ChildProcessError:
+        return True
+
+
+def _wait_exit(pid: int, timeout: float, poll: float = 0.05) -> bool:
+    """True once `pid` has exited, False if it outlives `timeout` seconds."""
+    deadline = time.monotonic() + timeout
+    while _alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+    return True
+
+
 def run(args) -> int:
     cfg = mind_config.load(args.config)
     if args.mind_action == "start":
@@ -115,8 +141,15 @@ def run(args) -> int:
         except (OSError, ValueError):
             print(json.dumps({"ok": False, "error": "no running duck-mind"}))
             return 1
-        print(json.dumps({"ok": True, "stopping": pid}))
-        return 0
+        if args.timeout <= 0:
+            print(json.dumps({"ok": True, "stopping": pid}))
+            return 0
+        if _wait_exit(pid, args.timeout):
+            print(json.dumps({"ok": True, "stopped": pid}))
+            return 0
+        print(json.dumps({"ok": False, "stopping": pid,
+                          "error": f"still running after {args.timeout:g} s"}))
+        return 1
     if args.mind_action == "tail":
         path = os.path.join(cfg.home, "journal.jsonl")
         if not os.path.exists(path):

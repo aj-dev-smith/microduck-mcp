@@ -53,6 +53,11 @@ short and only about the room, people's stated preferences, and what \
 worked; nothing sensitive."""
 
 
+# A turn's own words go into the journal whole up to this size, so `duck mind
+# tail` shows what the duck said and decided, not just its last sentence.
+JOURNAL_TEXT_MAX = 16_000
+
+
 class Mind:
     def __init__(self, cfg: MindConfig, brain, *, sock: str | None = None,
                  call=None, clock=time.monotonic, wall=None, sleep=time.sleep,
@@ -203,7 +208,9 @@ class Mind:
         self.spent_usd += res.cost_usd or 0.0
         self.log("turn", reasons=reasons, ok=res.ok, error=res.error,
                  cost_usd=res.cost_usd, steps=res.steps,
-                 wall_s=round(self.clock() - t0, 2), text=res.text[-600:])
+                 wall_s=round(self.clock() - t0, 2),
+                 text=res.text[:JOURNAL_TEXT_MAX],
+                 text_truncated=len(res.text) > JOURNAL_TEXT_MAX)
         if not res.ok and self.lease:
             # whatever the turn left running, stop it
             try:

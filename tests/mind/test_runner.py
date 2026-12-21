@@ -131,6 +131,24 @@ class TestMind(Rig):
         self.assertFalse(turn["ok"])
         self.assertIn("brain fell over", turn["error"])
 
+    def test_the_journal_keeps_a_long_turn_whole(self):
+        from microduck_mcp.mind.runner import JOURNAL_TEXT_MAX
+
+        class Wordy(ScriptedBrain):
+            def turn(self, prompt, env):
+                r = super().turn(prompt, env)
+                r.text = "FIRST LINE\n" + "x" * 3000 + "\nLAST LINE"
+                return r
+
+        self.start(idle_every_s=60, brain=Wordy(self.sock))
+        self.hear_speech()
+        self.until(lambda: any(j["kind"] == "turn" for j in self.journal()), "no turn logged")
+        turn = [j for j in self.journal() if j["kind"] == "turn"][0]
+        self.assertTrue(turn["text"].startswith("FIRST LINE"))
+        self.assertTrue(turn["text"].endswith("LAST LINE"))
+        self.assertFalse(turn["text_truncated"])
+        self.assertGreater(JOURNAL_TEXT_MAX, 3000)
+
     def test_quiet_hours_mean_no_turns_and_no_idle(self):
         self.wall = dt.datetime(2026, 12, 20, 23, 30)
         self.start(quiet_hours=parse_quiet("23:00-07:00"))

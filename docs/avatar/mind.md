@@ -29,8 +29,14 @@ duck mind start --brain echo            # every turn just says why it woke
 duck avatar hear --text "hello duck"    # with --ear inject
 duck mind status
 duck mind tail                          # the mind's journal, live
-duck mind stop
+duck mind stop                          # waits for the process to exit (--timeout 15)
 ```
+
+`duck mind stop` returns once the mind has detached and exited, so an
+immediate `duck mind start` works. If the process is still there after
+`--timeout` seconds it says so and exits 1; `--timeout 0` only sends the
+signal. Each `turn` line in the journal carries the turn's full text (up to
+16,000 characters, with `text_truncated` set past that).
 
 ## What wakes the model
 
