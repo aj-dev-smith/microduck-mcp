@@ -140,9 +140,10 @@ A `rejected` verdict blocks a sim swap.
 
 The sim's policy runner fixes its joint count and observation builder at
 boot, from the policies it loaded. The stock set is legacy 61-D policies.
-Its swap only compares a new file's observation width with the policy
-already in that role, and a swap into an *empty* role isn't checked at all:
-the file would fail on its next inference.
+Its swap compares a new file's observation width with the policy already in
+that role, and its family with the sim's. Before Dec 21, 2026, a swap into
+an *empty* role wasn't checked at all, and the file would fail on its next
+inference, so the deploy stage keeps its own check.
 
 So the deploy stage swaps only when all of these hold:
 
@@ -154,4 +155,5 @@ So the deploy stage swaps only when all of these hold:
 
 A new task exports 65 -> 15, so against the stock sim the answer is "not
 swapped". The report explains why and gives the robot commands. To try a
-65-D policy in the sim, start the sim on a 65-D policy set first.
+65-D policy in the sim, start the sim on a 65-D policy set first, with a
+[current microduck_rl](../getting-started/run-the-sim.md#which-microduck_rl).

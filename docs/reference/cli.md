@@ -496,9 +496,10 @@ options:
 
 ```text
 usage: duck-sim [-h] [--rl-repo RL_REPO] [--control-tuning {robot,legacy}]
-                [--policies POLICIES] [--socket SOCKET] [--scene NAME]
-                [--frames-dir FRAMES_DIR] [--viewer] [--fast] [--web PORT]
-                [--no-voice] [--voice-bank DIR] [--emotes DIR]
+                [--actuator {auto,bam,position}] [--gears {auto,metal,plastic}]
+                [--no-command-delay] [--policies POLICIES] [--socket SOCKET]
+                [--scene NAME] [--frames-dir FRAMES_DIR] [--viewer] [--fast]
+                [--web PORT] [--no-voice] [--voice-bank DIR] [--emotes DIR]
 
 Socket-controlled Microduck simulator
 
@@ -509,6 +510,18 @@ options:
                         robot: action scale and target low-pass as robotd applies them
                         (default); legacy: the prototype runner's, scale 1.0, no
                         filter
+  --actuator {auto,bam,position}
+                        bam: BAM's voltage-controlled XL330, the actuator a current
+                        microduck_rl trains on (needs the sim-bam extra, Python 3.12);
+                        position: the MJCF position servos (the sim-era runner's only
+                        kind); auto (default): bam when both are there
+  --gears {auto,metal,plastic}
+                        Under BAM, the XL330 gearing on the knees, hip and neck
+                        pitches: metal (training since 2026-12-01), plastic (before:
+                        the alpha set), or auto (default): metal for 65-wide policies,
+                        plastic for 61-wide
+  --no-command-delay    Under BAM, skip training's 3-6 physics-step command delay
+                        (infer_policy's --no-bam-delay)
   --policies POLICIES   Directory of ONNX policies (microduck repo's policies/)
   --socket SOCKET
   --scene NAME          scene to load: ball, pitch, plain, desktop, or a path to an

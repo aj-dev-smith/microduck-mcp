@@ -355,10 +355,10 @@ Checks:
       came from.
 - [ ] A 65-wide export from this project's training loads (step 10) and
       `robotctl health` reports no slot error.
-- [ ] **(open)** The harness sim reports "the family contract is 61"
-      (`src/microduck_mcp/mcp_server.py`). Before a 65-wide policy can be
-      tried in the sim first, the sim needs to build the 65-wide
-      observation. Until then, sim-first means 61-wide policies.
+- [x] The harness sim runs 65-wide policies on a current `microduck_rl`,
+      one family at a time
+      ([Run the sim](../getting-started/run-the-sim.md#which-microduck_rl)),
+      so a 65-wide policy can be tried in the sim first.
 
 ## 10. Installing a policy with robotctl
 

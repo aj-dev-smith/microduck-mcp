@@ -134,18 +134,27 @@ tests, and re-run within the three turns.
 
 ## 7. 65-wide policies in the sim
 
-`duck learn` exports the 65-wide `mouth-v1` layout, but the sim builds only
-the 61-wide observation, so new exports can't be tried there yet.
+Done in the sim, Dec 21, 2026: on a current `microduck_rl` the sim builds
+the 65-wide observation through the runner itself, picking the family from
+the networks' shapes. The mouth is joint 9, and the sim's beak feeds the
+1-wide mouth command. See [Sim body](../avatar/sim-body.md#the-mouth).
 
-To add the 65-wide observation, follow upstream
-`duck-control/src/obs.rs`:
+What's checked: a 65-wide network loads, sees `obs[64]` follow the beak, and
+puts the mouth servo on its command under a robot-owned mouth, at the
+walking scale too. The network used was a stand-in from the test fixtures,
+not a trained policy.
 
-- the mouth joint goes into the joint position, velocity and last-action
-  blocks, so each is 15 wide;
-- a 1-wide mouth command follows the 13-wide command block.
+Still to do: run the step 4 export in the sim on a current clone with the
+`sim-bam` extra, and record how it walks:
 
-Choose the width from the network's input shape, add tests, and run the
-step 4 export in the sim.
+```bash
+uv sync --python 3.12 --extra sim-bam
+mkdir -p /tmp/pol65 && cp <export>/policy.onnx /tmp/pol65/alpha_walking.onnx
+uv run duck-sim --rl-repo <current microduck_rl> --policies /tmp/pol65
+```
+
+A 65-wide walker needs 65-wide company: put no 61-wide files in that
+directory.
 
 ## 8. Soak
 

@@ -25,13 +25,18 @@ Where the project is going. Shipped items stay listed for context.
       (upstream `remote-access-design.md` §6). Upstream hasn't opened its
       `teleop` channel yet (`remote-webrtc.md` §6).
 - [ ] **Pollen's walk policy in the sim**: the robot walks with
-      `velstand.onnx`; running it in the sim should fix slow walking.
+      `velstand.onnx`. The sim now runs the motors it was trained on, and
+      that didn't fix slow walking for the alpha walkers
+      ([measurements](avatar/sim-body.md)). `velstand.onnx` itself is still
+      to be measured on them.
 - [ ] **Verify the robot body on hardware**: the **(unverified)** marks on the
       robot pages.
 - [ ] **Audio on the robot**: a `robot.play` intent and a microphone stream
       upstream, so speech plays and is heard on the duck itself.
-- [ ] **65-wide policies in the sim**: the sim builds the 61-wide
-      observation only, so new `mouth-v1` exports can't be tried there yet.
+- [x] **65-wide policies in the sim**: on a current `microduck_rl` the sim
+      runs `mouth-v1` exports, with the beak as the mouth command. A trained
+      export still has to be walked there
+      ([checklist step 7](real-robot/before-it-ships.md#7-65-wide-policies-in-the-sim)).
 - [ ] **Day-one bring-up** — work through the
       [real-robot checklist](real-robot/index.md) when the duck arrives.
 - [ ] **Body-pose intents** — crouch or lean while standing.
