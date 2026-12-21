@@ -64,7 +64,10 @@ nav = [
     { "Examples" = "training-pipeline/examples.md" },
     { "What needs the box" = "training-pipeline/on-the-box.md" },
   ] },
-  { "Real robot" = "real-robot/index.md" },
+  { "Real robot" = [
+    "real-robot/index.md",
+    { "Before it ships" = "real-robot/before-it-ships.md" },
+  ] },
   { "Reference" = [
     "reference/index.md",
     { "CLI" = "reference/cli.md" },
