@@ -61,6 +61,29 @@ class TestBrain(unittest.TestCase):
 
     def test_garbage_and_missing_binary(self):
         self.assertFalse(parse_output(1, "", "auth failed").ok)
+
+    def test_an_array_of_events_gives_its_result(self):
+        # newer Claude Code prints the run as one JSON array, result last
+        out = json.dumps([
+            {"type": "system", "subtype": "init", "tools": []},
+            {"type": "assistant", "message": {"content": []}},
+            {"type": "result", "subtype": "success", "is_error": False,
+             "result": "I see a ball.", "total_cost_usd": 0.031,
+             "num_turns": 3, "duration_ms": 9000}])
+        r = parse_output(0, out, "")
+        self.assertTrue(r.ok)
+        self.assertEqual((r.text, r.cost_usd, r.steps), ("I see a ball.", 0.031, 3))
+
+    def test_stream_json_lines_give_the_last_result(self):
+        out = "\n".join(json.dumps(e) for e in (
+            {"type": "system"}, {"type": "result", "is_error": False,
+                                  "result": "hi", "num_turns": 1}))
+        self.assertEqual(parse_output(0, out, "").text, "hi")
+
+    def test_an_array_without_a_result_is_not_a_crash(self):
+        r = parse_output(1, json.dumps([1, 2]), "boom")
+        self.assertFalse(r.ok)
+        self.assertIn("boom", r.error)
         self.assertIn("auth failed", parse_output(1, "", "auth failed").error)
         b = ClaudeCodeBrain(claude="/nonexistent/claude", workdir=tempfile.mkdtemp())
         self.assertIn("no claude binary", b.turn("x", {}).error)

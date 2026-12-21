@@ -826,6 +826,12 @@ class DuckSim:
                                    -p.head_max, p.head_max)
         p._update_command()
 
+    def _head_state(self) -> list[float]:
+        """The head pose the policy is tracking (neck_pitch, head_pitch,
+        head_yaw, head_roll): what `look` and the behaviors last set. The
+        avatar reads it as BodyState.head, which was otherwise always level."""
+        return [round(float(v), 3) for v in self.policy.head_offset]
+
     def _say_owns_mouth(self) -> bool:
         """Is the beak busy being a voice? Two ways it can be: the machine's
         own SayPlayer is mid-line, or a `duck say` somewhere else is streaming
@@ -1264,6 +1270,7 @@ class DuckSim:
             # camera actually saw, as the real robot's mediad would report it.
             "mouth": (round(self.mouth_opening, 3)
                       if self._mouth_mocap_id >= 0 else None),
+            "head": self._head_state(),
             "ball_seen": {**self._ball_seen,
                           "age_s": round(self.sim_time - self._ball_seen_t, 3)},
             "machine": ({"name": self.machine.name, "armed": self.machine.armed,

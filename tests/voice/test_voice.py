@@ -13,6 +13,7 @@ clamp-and-pose math in the sim server.
 import io
 import math
 import os
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -552,6 +553,31 @@ class CliWiring(unittest.TestCase):
                     with self.assertRaises(SystemExit):
                         cli.main()
         self.assertEqual(sent, {"cmd": "mouth", "opening": 0.6})
+
+class TtsRender(unittest.TestCase):
+    def argv_for(self, out):
+        from unittest import mock
+        with mock.patch.object(voice, "find_say", return_value="/usr/bin/say"), \
+                mock.patch.object(voice.subprocess, "run") as run:
+            voice.tts_render("hi duck", out)
+        return run.call_args[0][0]
+
+    def test_a_wav_is_asked_for_as_wave(self):
+        argv = self.argv_for("/tmp/x.wav")
+        self.assertIn("--file-format=WAVE", argv)
+        self.assertLess(argv.index("--file-format=WAVE"), argv.index("-o"))
+
+    def test_an_aiff_keeps_say_defaults(self):
+        self.assertNotIn("--file-format=WAVE", self.argv_for("/tmp/x.aiff"))
+
+    @unittest.skipUnless(shutil.which("say"), "macOS say only")
+    def test_say_really_writes_a_wav(self):
+        import wave
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "t.wav")
+            voice.tts_render("hi", out)
+            with wave.open(out) as w:
+                self.assertGreater(w.getnframes(), 0)
 
 
 if __name__ == "__main__":

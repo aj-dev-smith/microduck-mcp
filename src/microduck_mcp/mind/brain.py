@@ -97,15 +97,44 @@ class ClaudeCodeBrain:
             return TurnResult(ok=False, error=f"turn killed after {self.timeout_s:.0f} s")
         except FileNotFoundError:
             return TurnResult(ok=False, error=f"no claude binary at {self.claude!r}")
+        # the last turn's raw output, for when parsing it goes wrong
+        with open(os.path.join(self.workdir, "last_output.txt"), "w") as f:
+            f.write(f"rc={p.returncode}\n--- stdout\n{p.stdout}\n--- stderr\n{p.stderr}")
         return parse_output(p.returncode, p.stdout, p.stderr)
 
 
+def _result_object(stdout: str) -> dict:
+    """The `type: result` object from claude -p's JSON output.
+
+    Older Claude Code printed that one object; newer ones print the whole
+    run as a JSON array of events (and stream-json prints one per line), the
+    result last. Any of these shapes gives the result; anything else, {}.
+    """
+    text = stdout.strip()
+    if not text:
+        return {}
+    candidates = []
+    for chunk in (text, text.splitlines()[-1]):
+        try:
+            candidates.append(json.loads(chunk))
+        except json.JSONDecodeError:
+            continue
+    for r in candidates:
+        if isinstance(r, dict):
+            return r
+        if isinstance(r, list):
+            results = [e for e in r if isinstance(e, dict)
+                       and e.get("type") == "result"]
+            if results:
+                return results[-1]
+            dicts = [e for e in r if isinstance(e, dict)]
+            return dicts[-1] if dicts else {}
+    return {}
+
+
 def parse_output(code: int, stdout: str, stderr: str) -> TurnResult:
-    """claude -p --output-format json prints one JSON object (the result)."""
-    try:
-        r = json.loads(stdout.strip().splitlines()[-1]) if stdout.strip() else {}
-    except (json.JSONDecodeError, IndexError):
-        r = {}
+    """claude -p --output-format json: the result object, in any shape."""
+    r = _result_object(stdout)
     if not r:
         return TurnResult(ok=False, error=(stderr.strip() or stdout.strip() or
                                            f"claude exited {code}")[-500:])

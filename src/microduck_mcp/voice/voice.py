@@ -205,7 +205,13 @@ def find_say() -> str:
 def tts_render(text: str, out_path: str, voice: str = DEFAULT_TTS_VOICE):
     engine = find_say()
     if os.path.basename(engine) == "say":
-        subprocess.run([engine, "-v", voice, "-o", out_path, text], check=True)
+        # say writes AIFF unless told otherwise, and refuses a .wav name
+        # with "Opening output file failed: fmt?" — the avatar's ear asks
+        # for a wav it then reads itself.
+        fmt = (["--file-format=WAVE", "--data-format=LEI16@22050"]
+               if out_path.lower().endswith(".wav") else [])
+        subprocess.run([engine, "-v", voice, *fmt, "-o", out_path, text],
+                       check=True)
     else:
         # espeak-ng writes a wav whatever the file is called; ffmpeg probes
         # the content, so the stage after this one does not care.
