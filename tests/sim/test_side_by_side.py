@@ -123,3 +123,25 @@ def test_a_bad_mouth_owner_stops_the_boot(tmp_path):
     write(d / "alpha_stand.onnx", MOUTH_V1, {"mouth": "both"})
     with pytest.raises(ValueError, match="alpha_stand.onnx: ONNX metadata mouth='both'"):
         DuckSim(RL_REPO, str(d), "plain", str(tmp_path / "frames"))
+
+
+def test_every_policy_session_runs_inline(tmp_path):
+    """No ORT worker pools: the runner's own sessions, the boot's family
+    read, a live swap. A pool's idle workers spin between the loop's Runs,
+    which on the long run cost the sim two cores (see policy_session_options)."""
+    tasks = "/proc/self/task"
+    before = len(os.listdir(tasks)) if os.path.isdir(tasks) else None
+    sim = boot(tmp_path, LEGACY, MOUTH_V1, LEGACY)
+    f = write(tmp_path / "velstand.onnx", LEGACY)
+    assert sim._handle_policy({"action": "swap", "role": "walking", "path": f})["ok"]
+    tick(sim, 5)
+    sessions = [sim._policy_session(r) for r in ("walking", "standing", "roulade")]
+    assert all(s is not None for s in sessions)
+    for s in sessions:
+        so = s.get_session_options()
+        assert (so.intra_op_num_threads, so.inter_op_num_threads) == (1, 1)
+        assert so.get_session_config_entry("session.intra_op.allow_spinning") == "0"
+    if before is not None:
+        # MuJoCo and the runner start none of their own on a headless boot;
+        # a default ORT session starts one worker per physical core.
+        assert len(os.listdir(tasks)) == before

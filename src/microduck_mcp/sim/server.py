@@ -54,10 +54,12 @@ from .model import (
     InferPolicyApi,
     bam_importable,
     infer_policy_api,
+    lean_policy_sessions,
     load_infer_policy_module,
     load_model_with_mouth,
     local_scene_xml,
     mouth_pose,
+    policy_session,
 )
 from .perception import (
     BALL_RADIUS_M,
@@ -630,14 +632,17 @@ class DuckSim:
         # straight after, as a live swap binds them; layouts.PolicyIO builds
         # each network's own observation every tick, so both run.
         base = self._base_family(paths, families)
-        self.policy = ip.PolicyInference(
-            self.model, self.data,
-            # role names are the runner's keyword names: walking_onnx_path, ...
-            **{f"{r}_onnx_path": f for r, f in paths.items() if families[r] is base},
-            new_cmd_obs=True,
-            use_projected_gravity=True,
-            **policy_kwargs,
-        )
+        # The runner builds its own sessions; lean_policy_sessions gives them
+        # one thread and no spin-waiting (see policy_session_options).
+        with lean_policy_sessions():
+            self.policy = ip.PolicyInference(
+                self.model, self.data,
+                # role names are the runner's keyword names: walking_onnx_path, ...
+                **{f"{r}_onnx_path": f for r, f in paths.items() if families[r] is base},
+                new_cmd_obs=True,
+                use_projected_gravity=True,
+                **policy_kwargs,
+            )
         for role in paths:
             if families[role] is not base:
                 self._bind_session(role, sessions[role])
@@ -868,10 +873,9 @@ class DuckSim:
         """Load every network once and name its family, {role: session} and
         {role: layouts.Family}. A shape that is no family, or a mouth owner
         the daemon would refuse, stops the boot naming the file."""
-        import onnxruntime as ort
         sessions, families = {}, {}
         for role, path in paths.items():
-            sess = ort.InferenceSession(path)
+            sess = policy_session(path)
             try:
                 families[role] = layouts.check_session(sess)
             except ValueError as e:
@@ -1910,9 +1914,8 @@ class DuckSim:
         path = os.path.realpath(os.path.expanduser(str(req.get("path", ""))))
         if not os.path.isfile(path):
             return {"ok": False, "error": f"no ONNX file at {path}"}
-        import onnxruntime as ort
         try:
-            sess = ort.InferenceSession(path)
+            sess = policy_session(path)
         except Exception as e:
             return {"ok": False, "error": f"ONNX load failed, incumbent untouched: {e}"}
         obs_dim, _ = layouts.session_shape(sess)

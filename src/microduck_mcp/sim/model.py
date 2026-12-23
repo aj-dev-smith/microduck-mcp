@@ -8,6 +8,7 @@ and what that import can do (`InferPolicyApi`): microduck_rl's runner has two
 generations the sim speaks, told apart by what the module defines.
 """
 
+import contextlib
 import importlib.util
 import inspect
 import os
@@ -88,6 +89,68 @@ def load_infer_policy_module(rl_repo: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def policy_session_options():
+    """ONNX Runtime options for a control-loop policy: one thread, no spin.
+
+    ORT's defaults give every session its own intra-op pool, one worker per
+    physical core, and let idle workers spin-wait for the next Run. That is
+    a win for one big batch and ruinous for the sim: a 61-wide MLP runs in
+    ~0.2 ms, 50 times a second, so the pool's workers spend the other 19.8
+    ms of each tick spinning. Measured on one session at 50 Hz: ~100% of a
+    core with the defaults, ~1.3% like this, same median Run latency. In the
+    daemon (two sessions run per tick) the spinners were ~200% of cores
+    against ~6% of loop work, and how much of a core a spinner is billed
+    depends on what else the machine runs, not on anything the sim does —
+    which is how the sim's CPU could double over two days with its own work
+    flat. A model this small has nothing to parallelize; inline is faster.
+    """
+    import onnxruntime as ort
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = 1
+    so.inter_op_num_threads = 1
+    so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    so.add_session_config_entry("session.inter_op.allow_spinning", "0")
+    return so
+
+
+def policy_session(path: str):
+    """An InferenceSession for a policy, with policy_session_options()."""
+    import onnxruntime as ort
+    return ort.InferenceSession(path, sess_options=policy_session_options(),
+                                providers=["CPUExecutionProvider"])
+
+
+@contextlib.contextmanager
+def lean_policy_sessions():
+    """While open, `onnxruntime.InferenceSession(path)` without options gets
+    policy_session_options().
+
+    For the sessions microduck_rl's PolicyInference builds itself (one per
+    role, `ort.InferenceSession(path)` with ORT's defaults, in both runner
+    generations): its module looks the class up on `onnxruntime` at call
+    time, so a subclass put there for the length of the constructor reaches
+    every one of them without this repo editing or re-loading the clone's
+    sessions. A subclass, not a function: the current runner checks
+    `isinstance(sess, ort.InferenceSession)`, which must hold during the
+    constructor and after the original class is back.
+    """
+    import onnxruntime as ort
+    real = ort.InferenceSession
+
+    class _LeanSession(real):
+        def __init__(self, path_or_bytes, sess_options=None, *args, **kw):
+            if sess_options is None:
+                sess_options = policy_session_options()
+            super().__init__(path_or_bytes, sess_options, *args, **kw)
+
+    ort.InferenceSession = _LeanSession
+    try:
+        yield
+    finally:
+        ort.InferenceSession = real
 
 
 @dataclass(frozen=True)

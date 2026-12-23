@@ -9,9 +9,10 @@ local import picks up fakes.
 """
 
 import sys
-import types
 
 from microduck_mcp.sim.server import DuckSim
+
+from .fake_ort import fake_onnxruntime
 
 
 class FakeInput:
@@ -51,9 +52,7 @@ def make_server():
 
 def stub_ort(monkeypatch, factory):
     """The handler does `import onnxruntime as ort` locally; route it here."""
-    mod = types.ModuleType("onnxruntime")
-    mod.InferenceSession = factory
-    monkeypatch.setitem(sys.modules, "onnxruntime", mod)
+    monkeypatch.setitem(sys.modules, "onnxruntime", fake_onnxruntime(factory))
 
 
 def onnx_file(tmp_path):

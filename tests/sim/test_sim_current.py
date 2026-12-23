@@ -34,6 +34,8 @@ from microduck_mcp.sim.server import (
     resolve_gears,
 )
 
+from .fake_ort import fake_onnxruntime
+
 # ── fakes of the two infer_policy.py generations ─────────────────────────────
 
 
@@ -173,8 +175,7 @@ def test_the_runner_is_built_on_the_first_driving_roles_family():
 
 def test_read_policies_takes_a_mixed_directory_and_names_a_bad_file(monkeypatch, tmp_path):
     shapes = {"stand.onnx": (61, 14), "walk.onnx": (65, 15), "odd.onnx": (51, 14)}
-    mod = types.ModuleType("onnxruntime")
-    mod.InferenceSession = lambda path: Session(*shapes[os.path.basename(path)])
+    mod = fake_onnxruntime(lambda path: Session(*shapes[os.path.basename(path)]))
     monkeypatch.setitem(sys.modules, "onnxruntime", mod)
     sim = object.__new__(DuckSim)
     sessions, fams = sim._read_policies({"standing": "/p/stand.onnx",
@@ -447,8 +448,7 @@ def swap_server(monkeypatch, new_session, gears=None):
         is_sitstand=False, current_policy="standing")
     srv.policy_paths = {}
     srv.gears = gears
-    mod = types.ModuleType("onnxruntime")
-    mod.InferenceSession = lambda path: new_session
+    mod = fake_onnxruntime(lambda path: new_session)
     monkeypatch.setitem(sys.modules, "onnxruntime", mod)
     return srv
 
