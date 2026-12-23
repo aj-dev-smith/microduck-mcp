@@ -20,7 +20,7 @@ import tempfile
 import time
 import unittest
 
-from microduck_mcp.client import request
+from microduck_mcp.sim.client import request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOCK = os.path.join(os.environ.get("TMPDIR", "/tmp"), "livetest.sock")
@@ -142,7 +142,7 @@ class TestLiveSim(unittest.TestCase):
         time.sleep(3.5)
         b = rq({"cmd": "state"})["ball_position_m"]
         moved = math.hypot(b[0] - BALL_HOME[0], b[1] - BALL_HOME[1])
-        # Roll-out with the ball's rolling friction enabled (sim_server fixes
+        # Roll-out with the ball's rolling friction enabled (sim.server fixes
         # the geom's condim at load): a clean kick runs ~0.9-1.8 m and STOPS,
         # instead of the old frictionless 3-4 m glide to infinity.
         self.assertGreater(moved, 0.5, f"staged kick barely moved the ball: {b}")

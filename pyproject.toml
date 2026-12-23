@@ -25,8 +25,33 @@ dependencies = [
     "mcp>=2,<3",
     "pillow>=10",
     "google-genai>=1.0",
+    # The rendezvous transport (avatar/bodies/rendezvous.py): an SSE stream
+    # and POSTs to Pollen's rendezvous, for a duck off the USB-C cable.
+    "httpx>=0.27",
     "pyobjc-framework-cocoa>=10 ; sys_platform == 'darwin'",
     "pyobjc-framework-quartz>=10 ; sys_platform == 'darwin'",
+]
+
+# `pip install 'microduck-mcp[remote-video]'` -- the duck's camera when the
+# body reaches it through the rendezvous: the robot dials a WebSocket on this
+# host (`websockets`) and sends H.264 that PyAV decodes (`av`). Optional
+# because nothing else needs a video decoder; without it the body still
+# drives, and frame() says which extra to install.
+[project.optional-dependencies]
+remote-video = [
+    "av>=12",
+    "websockets>=13",
+]
+# `uv sync --python 3.12 --extra sim-bam` -- the actuator Pollen trains every
+# current policy against: BAM's M6 model of the voltage-controlled XL330
+# (metal gears on the knees, hip and neck pitch), which a current
+# microduck_rl's scripts/infer_policy.py drives on CPU. Distribution name
+# `better-actuator-models`, import `bam`; the git source below mirrors
+# microduck_rl's own pin. BAM declares requires-python >=3.12,<3.13, so the
+# marker keeps the project installable everywhere else: on any other Python
+# this extra installs nothing and the sim says so at boot (`--actuator`).
+sim-bam = [
+    "better-actuator-models[mujoco] ; python_full_version >= '3.12' and python_full_version < '3.13'",
 ]
 
 # `uv run --group dev pytest` — the suite's own deps, so a fresh clone can
@@ -35,6 +60,17 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-subtests>=0.13",
+    "ruff>=0.8",
+    # So the rendezvous body's camera tests run, H.264 included.
+    "av>=12",
+    "websockets>=13",
+]
+# `uv run --group docs zensical serve` — the documentation site
+# (zensical.toml at the repo root, sources under docs/). Pinned exactly so a
+# local preview and the GitHub Pages build render the same site. zensical
+# needs Python 3.11+; the marker keeps the project itself installable on 3.10.
+docs = [
+    "zensical==0.1.6 ; python_full_version >= '3.11'",
 ]
 
 [project.urls]
@@ -43,10 +79,18 @@ Repository = "https://github.com/aj-dev-smith/microduck-mcp"
 Issues = "https://github.com/aj-dev-smith/microduck-mcp/issues"
 
 [project.scripts]
-duck-sim = "microduck_mcp.sim_server:main"
-duck = "microduck_mcp.client:main"
+duck-sim = "microduck_mcp.sim.server:main"
+duck = "microduck_mcp.cli:main"
 duck-mcp = "microduck_mcp.mcp_server:main"
-duck-pet = "microduck_mcp.pet_app:main"
+duck-pet = "microduck_mcp.pet.app:main"
+duck-avatar = "microduck_mcp.avatar.daemon:main"
+duck-mind = "microduck_mcp.mind.cli:main"
+
+# BAM is not on PyPI. Same repository and branch microduck_rl pins
+# (xl330m288t-mg-rl: the mjlab-facing API plus the metal-gear XL330-M288-T
+# model); uv.lock fixes the commit.
+[tool.uv.sources]
+better-actuator-models = { git = "https://github.com/Rhoban/bam.git", branch = "xl330m288t-mg-rl" }
 
 [build-system]
 requires = ["hatchling"]
@@ -58,6 +102,31 @@ packages = ["src/microduck_mcp"]
 # `--scene desktop` reads scenes/scene_desktop.xml, so the wheel has to carry
 # it. It rides *inside* the package rather than at the wheel root — a
 # top-level `scenes/` would land loose in site-packages — and
-# sim_server.local_scenes_dir() looks there first.
+# sim.model.local_scenes_dir() looks there first.
 [tool.hatch.build.targets.wheel.force-include]
 "scenes" = "microduck_mcp/scenes"
+
+# Lint config. The code is hand-wrapped at 79 columns (PEP 8), so that is the
+# line length isort and any future formatter aim for — but long prose comments,
+# tables and URLs are deliberately allowed to run past it, so E501 is not
+# enforced. `ruff format` is not adopted: the code's hand alignment (column-
+# aligned imports and comments) is intentional and a reformat would churn
+# every file. Run: `uv run --group dev ruff check`.
+[tool.ruff]
+line-length = 79
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "B",   # bugbear
+    "UP",  # pyupgrade, for the py310 floor in requires-python
+]
+ignore = ["E501"]  # see the note above
+
+[tool.ruff.lint.isort]
+known-first-party = ["microduck_mcp"]

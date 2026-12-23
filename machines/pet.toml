@@ -105,7 +105,7 @@
 # That is the exact failure the sound budget below is written against. With
 # the movement term the same runs measure **0**: a hand that is not moving is
 # furniture, and the duck has seen it already. `cursor.speed_mps` is EMA'd on
-# the daemon (sim_server.PET_CURSOR_SPEED_EMA) and decays to nothing about
+# the daemon (sim.server.PET_CURSOR_SPEED_EMA) and decays to nothing about
 # four seconds after a pointer stops, which is well inside one lap.
 #
 # THE ONE NEW NOISE. `regard` carries head_tilt (which inquires), and it is
@@ -163,7 +163,7 @@
 # the way `notice` is: by the duck visibly walking over and booting something.
 #
 # `speed_mps` is null until the detector's track spans 0.25 s
-# (sim_server.DET_SPEED_MIN_DT_S), and a null compares False — so a ball that
+# (sim.perception.DET_SPEED_MIN_DT_S), and a null compares False — so a ball that
 # has only just come into view waits two detector ticks before it counts.
 # That is a feature: it is the same half-second of confirmation `notice`
 # spends on a pointer.
@@ -201,7 +201,7 @@
 # Hold the mouse still on the duck for a third of a second and the overlay
 # promotes the press into a carry: the daemon closes a weld between an
 # invisible mocap hand and the trunk, and the duck hangs off the pointer until
-# the button comes up (POST /pet/carry, sim_server's PET_CARRY_*). It is the
+# the button comes up (POST /pet/carry, sim/server.py's PET_CARRY_*). It is the
 # only gesture in this file that is a CONSTRAINT rather than a force, and the
 # machine's whole contribution to it is two lines and one node.
 #
@@ -985,7 +985,7 @@ emote = "nuzzle"
 # This node's other job is unchanged: STOP WALKING and let it happen.
 #
 # EVERY EXIT WAITS FOR THE REFLEX TO DISARM, and that is not belt and braces.
-# `touch.petted` is `age_s < PET_TOUCH_RECENT_S` (sim_server: 3.0 s) and the
+# `touch.petted` is `age_s < PET_TOUCH_RECENT_S` (sim/server.py: 3.0 s) and the
 # global petting transition at the top of this file excludes only `petted`
 # itself — so an exit at 2.5 s handed the body back while the reflex was still
 # armed, the global immediately fired again, and one stroke measured as
