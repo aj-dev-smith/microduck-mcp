@@ -13,6 +13,7 @@ a faked box, because the alternative is asserting it against a real one.
     uv run --with pytest pytest tests/ --ignore=tests/live
 """
 
+import os
 import unittest
 from unittest import mock
 
@@ -497,3 +498,28 @@ class Verbs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RepoOverride(unittest.TestCase):
+    """DUCK_TRAIN_REPO points training at a separate microduck_rl copy."""
+
+    def test_default_and_override(self):
+        from microduck_mcp.train.train import _repo_from_env
+        self.assertEqual(_repo_from_env(None), "~/microduck_rl")
+        self.assertEqual(_repo_from_env("~/duck-walk/base/"), "~/duck-walk/base")
+
+    def test_unsafe_paths_are_refused(self):
+        from microduck_mcp.train.train import _repo_from_env
+        for bad in ("/etc", "~/a b", "~/x;rm -rf ~", "~/../root", '~/"q"', "relative"):
+            with self.assertRaises(ValueError, msg=bad):
+                _repo_from_env(bad)
+
+    def test_the_learn_driver_uses_it(self):
+        import subprocess, sys
+        code = ("from microduck_mcp.train import learn_box as b; "
+                "print(b.REPO_SH); "
+                "print('REPO=\"$HOME/duck-walk/e1\"' in b.driver_script("
+                "b.Spec(job='j1', task_id='Mjlab-Velocity-Flat-MicroDuck', iterations=4)))")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                             env={**os.environ, "DUCK_TRAIN_REPO": "~/duck-walk/e1"}).stdout.split()
+        self.assertEqual(out, ["$HOME/duck-walk/e1", "True"])

@@ -53,7 +53,20 @@ from datetime import datetime
 SSH_HOST = os.environ.get("DUCK_TRAIN_HOST", "duck-4090-wsl")
 VIA_WSL = os.environ.get("DUCK_TRAIN_VIA_WSL", "") not in ("", "0", "false")
 
-REPO = "~/microduck_rl"
+def _repo_from_env(value: str | None) -> str:
+    """The box's microduck_rl checkout: `DUCK_TRAIN_REPO`, default
+    ~/microduck_rl. A home-relative path of plain characters only, since it
+    is pasted into the box's shell scripts. Lets training run from a separate
+    copy (a branch of experiments) without touching the main checkout."""
+    if not value:
+        return "~/microduck_rl"
+    if not re.fullmatch(r"~/[A-Za-z0-9._/-]+", value) or ".." in value.split("/"):
+        raise ValueError(f"DUCK_TRAIN_REPO must be a plain path under ~/ "
+                         f"(like ~/duck-walk/base), got {value!r}")
+    return value.rstrip("/")
+
+
+REPO = _repo_from_env(os.environ.get("DUCK_TRAIN_REPO"))
 UV = "~/.local/bin/uv"
 LOG_DIR = "~/logs"
 SESSION_PREFIX = "duck-train"
